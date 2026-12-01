@@ -151,6 +151,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 @media(max-width:760px){.hero,.two{grid-template-columns:minmax(0,1fr)}}
 .lane{padding-top:calc(clamp(24px,4vw,48px) + env(safe-area-inset-top))}body{padding-bottom:env(safe-area-inset-bottom)}
 </style>
+<link rel="stylesheet" href="extra.css">
 </head>
 <body>
 <section class="band lane"><div class="wrap">
@@ -185,7 +186,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
     <p class="note">Add a session here, or ask Claude to add it to the sheet.</p>
   </div>
   <div>
-    <h2>Log a session</h2>
+    <h2 id="flTitle">Log a session</h2>
     <form id="fl">
       <div class="grid">
         <label>Type<select id="lk"><option value="weights">Weights</option><option value="swim">Swim</option></select></label>
@@ -207,7 +208,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
         <label>Active kcal<input type="number" id="fk" min="0"></label>
       </div>
       <label>Notes<input id="ln"></label>
-      <button class="pri" type="submit">Save session</button>
+      <div class="acts"><button class="pri" id="flSave" type="submit">Save session</button><button type="button" id="flCancel" hidden>Cancel</button></div>
     </form>
   </div>
 </div></section>
@@ -253,6 +254,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
   <button id="forget" style="margin-top:16px">Disconnect this device</button></div></section>
 <div class="msg" id="msg"></div>
 
+<script src="muscles.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

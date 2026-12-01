@@ -9,7 +9,7 @@ const store=(()=>{
     const v={...base,sessions:base.sessions.map(s=>({...s})),planned:base.planned.slice()};
     queue.forEach(o=>{const l=v[o.c],i=l.findIndex(x=>x.id===o.id);
       if(o.op==="set"&&i<0)l.push({id:o.id,...o.data});
-      if(o.op==="update"&&i>=0)l[i]={...l[i],...o.data,fit:o.data.fit?{...l[i].fit,...o.data.fit}:l[i].fit};
+      if(o.op==="update"&&i>=0){const n={...l[i],...o.data,fit:{...l[i].fit,...o.data.fit}};if(o.data.notes!==undefined)n.rawNotes=o.data.notes;[n,n.fit].forEach(x=>Object.keys(x).forEach(k=>x[k]===null&&delete x[k]));if(!Object.keys(n.fit).length)delete n.fit;l[i]=n}
       if(o.op==="delete"&&i>=0)l.splice(i,1)});
     return v}
   const listeners=[],status=[];
@@ -74,12 +74,13 @@ const kgf=k=>String(k).replace(".",",")==String(k)?k+" kg":k+" kg";
 function toast(t){const m=$("msg");m.textContent=t;m.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display="none",2600)}
 function plates(kg){let l=Math.round((kg-1)*100)/100,o=[];const c=Math.min(2,Math.floor(l/5+1e-9));for(let i=0;i<c;i++)o.push("2.5");l-=c*5;if(l>=2.5-1e-9){o.push("1.25");l-=2.5}if(l>=1-1e-9){o.push("0.5");l-=1}return o.length?"on each end: "+o.join(" + ")+" kg":"bar only"}
 function up(k){const i=STEPS.findIndex(s=>s>k+1e-9);return i<0?k:STEPS[i]}
+function down(k){const l=STEPS.filter(s=>s<k-1e-9);return l.length?l[l.length-1]:k}
 const sorted=()=>sessions.slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
 function nextWeights(){
   const last=sorted().find(s=>s.type==="weights");
   if(!last)return{ex:active().map(([k])=>({k,kg:exOf(k)[6]!=null&&!exOf(k)[7]?exOf(k)[6]:START[k],up:false})),why:"Starting weights"};
   const easy=last.feel==="easy";
-  return{ex:active().map(([k])=>{const prev=sorted().find(s=>s.type==="weights"&&num(s[k])!=null),cur=prev?num(prev[k]):START[k],x=exOf(k);if(x[6]!=null&&x[7]===last.date)return{k,kg:x[6],up:x[6]>cur};if(!prev)return{k,kg:cur,up:false};const p=last.feelBy&&last.feelBy[k];const e=p?p==="easy":easy;return{k,kg:e?up(cur):cur,up:e}}),why:easy?"Last time felt easy, so the weights go up":"Last time you felt it at the end, so keep the same weights"};
+  return{ex:active().map(([k])=>{const prev=sorted().find(s=>s.type==="weights"&&num(s[k])!=null),cur=prev?num(prev[k]):START[k],x=exOf(k);if(x[6]!=null&&x[7]===last.date)return{k,kg:x[6],up:x[6]>cur};if(!prev)return{k,kg:cur,up:false};const r=num((prev.ratings||{})[k]);if(r===5)return{k,kg:up(cur),up:up(cur)>cur,note:"Great last time: one step heavier"};if(r===1)return{k,kg:down(cur),up:false,note:"Rough last time: one step lighter"};if(r)return{k,kg:cur,up:false,note:moodOf(r)[1]+" last time: same weight"};return{k,kg:easy?up(cur):cur,up:easy}}),why:last.ratings&&Object.keys(last.ratings).length?"Based on how each exercise went":easy?"Last time felt easy, so the weights go up":"Last time you felt it at the end, so keep the same weights"};
 }
 function nextSwim(){
   if(swimPlan&&Array.isArray(swimPlan.lines))return{lines:swimPlan.lines,why:swimPlan.why||""};
@@ -102,17 +103,39 @@ function renderNext(){
   }
   renderPlan();
 }
+const doneKg=k=>sorted().filter(s=>s.type==="weights"&&s[k]!=null&&num(s[k])!=null);
+function trend(e){
+  const l=doneKg(e.k);if(!l.length)return"";
+  const d=Number(e.kg)-num(l[0][e.k]),t=d>1e-9?["up","heavier than last time","M5 19L19 5M9 5H19V15"]:d<-1e-9?["down","lighter than last time","M5 5L19 19M19 9V19H9"]:["flat","same as last time","M3 12H21M14 5L21 12L14 19"];
+  return`<svg class="tr ${t[0]}" viewBox="0 0 24 24" role="img" aria-label="${t[1]}"><title>${t[1]}</title><path d="${t[2]}"/></svg>`}
+function since(k){
+  const l=doneKg(k);if(l.length<2)return"";
+  const f=l[l.length-1],d=Math.round((num(l[0][k])-num(f[k]))*100)/100;
+  return`<span class="since">${d?(d>0?"+":"−")+Math.abs(d)+" kg":"same"} since ${esc(short(pd(f.date)))}</span>`}
+let selEx=null,hovEx=null;
+function drawFigure(){
+  let f=$("figure");if(!f){f=document.createElement("div");f.id="figure";$("next").appendChild(f)}
+  if(tab==="w"&&!active().length){f.innerHTML="";return}
+  const k=tab==="w"?hovEx||selEx:null,x=k&&exOf(k),m=x?x[8]:tab==="w"?Muscles.merge(active().map(e=>e[8])):Muscles.SWIM;
+  f.innerHTML=Muscles.svg(m,"xl"+(x?" hot":""))+`<div class="cap"><b>${esc(x?x[1]:tab==="w"?"Full session":"Swimming")}</b>${Muscles.names(m)}${tab==="w"&&!x?'<span class="mute">Pick an exercise to see its muscles</span>':""}</div><p class="legend mkey"><span><i class="kmain"></i>main muscles</span><span><i class="kalso"></i>also working</span></p>`;
+  document.querySelectorAll("#planBox .pick").forEach(e=>e.classList.toggle("sel",e.dataset.k===k))}
+$("planBox").addEventListener("pointerover",e=>{if(e.pointerType!=="mouse")return;const x=e.target.closest(".pick"),k=x?x.dataset.k:null;if(k!==hovEx){hovEx=k;drawFigure()}});
+$("planBox").addEventListener("pointerleave",()=>{if(hovEx){hovEx=null;drawFigure()}});
+function pickEx(x){const k=x.dataset.k,kb=document.activeElement===x;selEx=selEx===k?null:k;hovEx=null;renderPlan();if(kb){const n=document.querySelector(`#planBox .pick[data-k="${k}"]`);if(n)n.focus({preventScroll:true})}}
+$("planBox").addEventListener("click",e=>{const x=e.target.closest(".pick");if(x)pickEx(x)});
+$("planBox").addEventListener("keydown",e=>{const x=e.target.closest(".pick");if(x&&(e.key==="Enter"||e.key===" ")){e.preventDefault();pickEx(x)}});
 function renderPlan(){
   $("tw").classList.toggle("on",tab==="w");$("ts").classList.toggle("on",tab==="s");
   const b=$("planBox");
   if(tab==="w"){const n=nextWeights();
-    b.innerHTML=`<p class="mute" style="margin:0 0 6px">About 1 min rest · ${esc(n.why)}</p>`+n.ex.map(e=>{const d=EX.find(x=>x[0]===e.k);return`<div class="ex"><b>${esc(d[1])}</b><span class="kg${e.up?" up":""}">${esc(e.kg)} kg</span><small>${esc(d[4])} · ${esc(d[2])}${d[3]?" · "+esc(plates(e.kg)):""}</small><div class="bells">${Array.from({length:d[3]},()=>bell(e.kg)).join("")}${d[3]?`<span class="cnt">×${d[3]}</span>`:""}</div></div>`}).join("")+`<p class="legend"><i style="background:var(--ink);height:18px"></i>2.5 kg <i style="background:var(--pool);height:14px"></i>1.25 kg <i style="background:var(--rope);height:10px"></i>0.5 kg <span class="mute">· plates shown on each end of a 1 kg bar</span></p>`;
+    b.innerHTML=`<p class="mute" style="margin:0 0 6px">About 1 min rest · ${esc(n.why)}</p>`+n.ex.map(e=>{const d=EX.find(x=>x[0]===e.k);return`<div class="ex pick" data-k="${esc(e.k)}" role="button" tabindex="0" aria-pressed="${selEx===e.k}"><b>${esc(d[1])}</b><span class="kg"><span class="kgv">${trend(e)}${esc(e.kg)} kg</span>${since(e.k)}</span><small>${esc(d[4])} · ${esc(d[2])}${d[3]?" · "+esc(plates(e.kg)):""}</small><div class="bells">${Array.from({length:d[3]},()=>bell(e.kg)).join("")}${d[3]?`<span class="cnt">×${d[3]}</span>`:""}</div>${e.note?`<span class="why">${esc(e.note)}</span>`:""}${Muscles.names(d[8])}${selEx===e.k?`<div class="inl">${Muscles.svg(d[8],"lg hot")}</div>`:""}</div>`}).join("")+`<p class="legend"><i style="background:var(--ink);height:18px"></i>2.5 kg <i style="background:var(--pool);height:14px"></i>1.25 kg <i style="background:var(--rope);height:10px"></i>0.5 kg <span class="mute">· plates shown on each end of a 1 kg bar</span></p>`;
   }else if(swimPlan&&Array.isArray(swimPlan.blocks)){
     const notes=Array.isArray(swimPlan.notes)?swimPlan.notes:[];
     b.innerHTML=`<p class="mute" style="margin:0 0 6px">${esc(swimPlan.why||"")}</p>`+swimPlan.blocks.map(k=>`<div class="ex"><b>${esc(k.name)}</b><span class="kg">${esc(k.big||"")}</span><small>${esc(k.detail||"")}</small><div class="bells">${lane(Array.isArray(k.pattern)?k.pattern:[])}</div></div>`).join("")+`<p class="legend"><i style="background:var(--pool);height:6px;width:18px"></i>length <i style="background:var(--ink);height:6px;width:18px"></i>backstroke <i style="background:var(--rope);height:10px;width:10px;border-radius:50%"></i>rest 30–60 s at the shallow end</p>`+(notes.length?`<h3 style="font-size:22px;margin:16px 0 4px">Notes</h3><ul class="plan">${notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:"");
   }else{const n=nextSwim();
     b.innerHTML=`<p class="mute" style="margin:0 0 6px">${esc(n.why)}</p><ul class="plan">${n.lines.map(l=>`<li>${esc(l)}</li>`).join("")}</ul>`;
   }
+  drawFigure();
 }
 function renderWeeks(){
   const t=today();let html="";
@@ -137,8 +160,8 @@ function renderLog(){
   $("log").innerHTML=(l.length?l.map(s=>{
     const f=s.fit||{};const fit=[num(f.min)!=null&&num(f.min)!==num(s.minutes)?f.min+" min":"",num(f.hr)!=null?f.hr+" bpm avg":"",num(f.kcal)!=null?f.kcal+" kcal":""].filter(Boolean);
     const feel=s.type==="swim"?"":({easy:"Felt easy",ok:"Felt it at the end",hard:"Hard"}[s.feel]||"");
-    const body=s.type==="swim"?[s.lengths!=null?s.lengths+" lengths":"",s.meters!=null?s.meters+" m":"",s.minutes!=null?s.minutes+" min":"",num(s.pace100)?fmtPace(s.pace100)+" /100 m":"",s.perRest?s.perRest+" lengths per rest":"",s.rest?"rest "+s.rest:""]:EX.map(([k,n])=>s[k]!=null?n+" "+s[k]+" kg":"");
-    return`<div class="log"><h3>${ico(s.type)} ${esc(nice(s.date))} ${moodTag(s.mood)}</h3><div class="chips">${body.filter(Boolean).map(c=>`<span class="chip">${esc(c)}</span>`).join("")}${fit.map(c=>`<span class="chip">${esc(c)}</span>`).join("")}</div><span class="mute">${esc([feel,s.notes].filter(Boolean).join(" · "))}</span>${fit.length?"":`<details><summary>+ Add Apple Fitness data</summary><form data-fit="${esc(s.id)}"><div class="grid"><label>Minutes<input type="number" name="min" min="0"></label><label>Avg heart rate<input type="number" name="hr" min="0"></label><label>Active kcal<input type="number" name="kcal" min="0"></label></div><button class="pri" type="submit">Save</button></form></details>`}</div>`;
+    const body=s.type==="swim"?[s.lengths!=null?s.lengths+" lengths":"",s.meters!=null?s.meters+" m":"",s.minutes!=null?s.minutes+" min":"",num(s.pace100)?fmtPace(s.pace100)+" /100 m":"",s.perRest?s.perRest+" lengths per rest":"",s.rest?"rest "+s.rest:""]:[];
+    return`<div class="log"><h3>${ico(s.type)} ${esc(nice(s.date))} ${moodTag(s.mood)}</h3><div class="chips">${body.filter(Boolean).map(c=>`<span class="chip">${esc(c)}</span>`).join("")}${fit.map(c=>`<span class="chip">${esc(c)}</span>`).join("")}</div>${exDetail(s)}<span class="mute">${esc([feel,s.notes].filter(Boolean).join(" · "))}</span>${fit.length?"":`<details><summary>+ Add Apple Fitness data</summary><form data-fit="${esc(s.id)}"><div class="grid"><label>Minutes<input type="number" name="min" min="0"></label><label>Avg heart rate<input type="number" name="hr" min="0"></label><label>Active kcal<input type="number" name="kcal" min="0"></label></div><button class="pri" type="submit">Save</button></form></details>`}${acts(s)}</div>`;
   }).join(""):`<p class="empty">No sessions last week or this week.</p>`)+(older?`<p class="note">${older} older session${older===1?"":"s"} in the <a href="#calendar">calendar</a>.</p>`:"");
 }
 let calM=new Date(today().getFullYear(),today().getMonth(),1),selDay=iso(today());
@@ -148,10 +171,15 @@ const moodOf=v=>MOOD.find(m=>m[0]===num(v));
 function moodTag(v){const m=moodOf(v);return m?`<span class="mtag" style="background:${m[2]};color:${m[3]};border:1px solid ${m[4]}">${m[1]}</span>`:""}
 function moodButtons(sel,id){const has=moodOf(sel);return MOOD.map(([v,l,c,t,b])=>`<button type="button" class="mb${num(sel)===v?" on":has?" dim":""}" style="background:${c};color:${t};border-color:${b};outline-color:${t}" data-mood="${v}"${id?` data-sid="${esc(id)}"`:""} aria-pressed="${num(sel)===v}" title="${l}">${num(sel)===v?"✓ ":""}${l}</button>`).join("")}
 function kv(rows){const r=rows.filter(x=>x[1]!==""&&x[1]!=null);return r.length?`<div class="kv">${r.map(([k,v])=>`<span>${esc(k)}</span><span>${esc(v)}</span>`).join("")}</div>`:""}
+const acts=s=>`<div class="acts"><button type="button" data-edit="${esc(s.id)}">Edit</button><button type="button" class="danger" data-rm="${esc(s.id)}">Delete</button></div>`;
+function exDetail(s){
+  if(s.type==="swim")return Muscles.block(Muscles.SWIM);
+  const l=EX.filter(([k])=>num(s[k])!=null&&s[k]!=null);
+  return l.length?`<div class="logx"><div class="exlist">${l.map(e=>`<div class="exl"><b>${esc(e[1])}</b><span class="lkg">${esc(s[e[0]])} kg${e[3]>1?" ×2":""}</span>${moodTag((s.ratings||{})[e[0]])}<small>${esc(Muscles.label(e[8]))}</small></div>`).join("")}</div>${Muscles.svg(Muscles.merge(l.map(e=>e[8])),"lg")}</div>`:""}
 function sessHtml(s){const f=s.fit||{};
-  const rows=s.type==="swim"?[["Lengths",s.lengths],["Distance",s.meters!=null?s.meters+" m":""],["Time",s.minutes!=null?s.minutes+" min":""],["Pace",num(s.pace100)?fmtPace(s.pace100)+" /100 m":""],["Lengths before rest",s.perRest],["Rest",s.rest]]:EX.map(([k,n,,c])=>[n,s[k]!=null?s[k]+" kg"+(c>1?" ×2":""):""]).concat([["Sets",s.sets||"2 × 10"]]);
+  const rows=s.type==="swim"?[["Lengths",s.lengths],["Distance",s.meters!=null?s.meters+" m":""],["Time",s.minutes!=null?s.minutes+" min":""],["Pace",num(s.pace100)?fmtPace(s.pace100)+" /100 m":""],["Lengths before rest",s.perRest],["Rest",s.rest]]:[["Sets",s.sets||"2 × 10"]];
   const fit=[["Time",f.min!=null&&num(f.min)!==num(s.minutes)?f.min+" min":""],["Avg heart rate",f.hr!=null?f.hr+" bpm":""],["Active energy",f.kcal!=null?f.kcal+" kcal":""]];
-  return`<div class="sess">${ico(s.type)}${moodTag(s.mood)}${kv(rows.concat(fit,s.type==="swim"?[]:[["Last reps felt",FEEL[s.feel]||s.feel||""]]))}${s.notes?`<p class="note">${esc(s.notes)}</p>`:""}</div>`}
+  return`<div class="sess">${ico(s.type)}${moodTag(s.mood)}${s.type==="swim"?"":exDetail(s)}${kv(rows.concat(fit,s.type==="swim"?[]:[["Last reps felt",FEEL[s.feel]||s.feel||""]]))}${s.notes?`<p class="note">${esc(s.notes)}</p>`:""}${s.type==="swim"?exDetail(s):""}${acts(s)}</div>`}
 function renderDay(){
   const d=selDay,ss=sessions.filter(s=>s.date===d),pp=planned.filter(p=>p.date===d);
   $("dayBox").innerHTML=`<h3>${esc(nice(d))}</h3>`+(ss.length||pp.length?ss.map(sessHtml).join("")+pp.map(p=>`<div class="sess"><span class="kind" style="background:transparent;color:var(--pool);border:2px dashed var(--pool)">Planned ${p.type==="swim"?"swim":"weights"}</span>${kv([["Time",p.time||""],["Where",p.location||(p.type==="swim"?"":"Home")]])}</div>`).join(""):`<p class="empty">No sessions on this day.</p>`);
@@ -246,21 +274,52 @@ $("calgrid").addEventListener("click",e=>{const b=e.target.closest("[data-day]")
 $("tFilter").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(!b)return;tFilter=b.dataset.f;document.querySelectorAll("#tFilter button").forEach(x=>x.classList.toggle("on",x===b));renderTiles()});
 $("sessTiles").addEventListener("click",e=>{const b=e.target.closest("[data-day]");if(!b)return;selDay=b.dataset.day;const d=pd(selDay);calM=new Date(d.getFullYear(),d.getMonth(),1);renderCal();$("calgrid").scrollIntoView({behavior:"smooth",block:"start"})});
 function renderAll(){renderNext();renderWeeks();renderPlanned();renderLog();renderCal();if(!$("tiles").closest("[hidden]"))renderStats()}
-function buildWeightInputs(){const n=nextWeights();if($("fl").dataset.dirty)return;$("lw").innerHTML=active().map(([k,name])=>`<label>${esc(name)} (kg)<input type="number" id="w_${k}" step="0.5" min="0" value="${esc(n.ex.find(e=>e.k===k).kg)}"></label>`).join("")}
+let editing=null,formRatings={};
+const rateStyle=v=>{const m=moodOf(v);return m?`background-color:${m[2]};color:${m[3]};border-color:${m[4]};font-weight:600`:""};
+const rateSelect=(k,name)=>`<select data-rate="${k}" aria-label="${esc(name)}: how did it go?" style="${rateStyle(formRatings[k])}"><option value="">Rate</option>${MOOD.map(([v,l])=>`<option value="${v}"${formRatings[k]===v?" selected":""}>${l}</option>`).join("")}</select>`;
+function formEx(){return editing?EX.filter(e=>e[5]||editing[e[0]]!=null):active()}
+function buildWeightInputs(force){if($("fl").dataset.dirty&&!force)return;const n=nextWeights();
+  $("lw").innerHTML=`<div class="exin exh" aria-hidden="true"><span>Exercise</span><span>kg</span><span>How did it go?</span></div>`+formEx().map(([k,name,,,,,,,m])=>{const v=editing?editing[k]??"":n.ex.find(e=>e.k===k).kg;return`<div class="exin"><label for="w_${k}">${esc(name)}</label><input type="number" id="w_${k}" step="0.5" min="0" inputmode="decimal" aria-label="${esc(name)} in kg" value="${esc(v)}">${rateSelect(k,name)}</div>`}).join("")}
+$("lw").addEventListener("change",e=>{const b=e.target.closest("[data-rate]");if(!b)return;const k=b.dataset.rate,v=Number(b.value);if(v)formRatings[k]=v;else delete formRatings[k];$("fl").dataset.dirty="1";b.style.cssText=rateStyle(v)});
+function resetForm(){editing=null;formRatings={};formMood=0;delete $("fl").dataset.dirty;$("fl").reset();$("ld").value=iso(today());$("lk").disabled=false;$("lk").onchange();drawFormMood();$("flTitle").textContent="Log a session";$("flSave").textContent="Save session";$("flCancel").hidden=true;buildWeightInputs(true)}
+function startEdit(s){
+  resetForm();editing=s;formRatings={...s.ratings};formMood=num(s.mood)||0;drawFormMood();$("fl").dataset.dirty="1";
+  $("lk").value=s.type;$("lk").disabled=true;$("lk").onchange();$("ld").value=s.date;$("lf").value=s.feel||"ok";$("ln").value=s.rawNotes??s.notes??"";
+  const f=s.fit||{};[["fm",f.min],["fh",f.hr],["fk",f.kcal],["sl",s.lengths],["sm",s.meters],["sr",s.perRest],["sx",s.rest],["sq",s.pace100?fmtPace(s.pace100).replace("'",":").replace('"',""):""]].forEach(([i,v])=>{$(i).value=v??""});
+  buildWeightInputs(true);$("flTitle").textContent="Edit session";$("flSave").textContent="Save changes";$("flCancel").hidden=false;
+  location.hash="#plan";setTimeout(()=>$("flTitle").scrollIntoView({behavior:"smooth",block:"start"}),60)}
+$("flCancel").onclick=()=>resetForm();
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("[data-edit],[data-rm]");if(!b)return;
+  const s=sessions.find(x=>x.id===(b.dataset.edit||b.dataset.rm));if(!s)return;
+  if(b.dataset.edit)return startEdit(s);
+  if(!confirm(`Delete the ${s.type==="swim"?"swim":"weights session"} of ${nice(s.date)}? It is also removed from your Google Sheet.`))return;
+  if(await save(()=>db.collection("sessions").doc(s.id).delete(),"Session deleted")&&editing&&editing.id===s.id)resetForm()});
 $("tw").onclick=()=>{tab="w";renderPlan()};$("ts").onclick=()=>{tab="s";renderPlan()};
 $("lk").onchange=()=>{const s=$("lk").value==="swim";$("lw").hidden=s;$("ls").hidden=!s};
 $("ld").value=iso(today());
 let formMood=0;const drawFormMood=()=>{$("lmood").innerHTML=moodButtons(formMood)};drawFormMood();
-$("lmood").addEventListener("click",e=>{const b=e.target.closest("[data-mood]");if(!b)return;const v=Number(b.dataset.mood);formMood=formMood===v?0:v;drawFormMood()});
+$("lmood").addEventListener("click",e=>{const b=e.target.closest("[data-mood]");if(!b)return;const v=Number(b.dataset.mood);formMood=formMood===v?0:v;$("fl").dataset.dirty="1";drawFormMood()});
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-sid]");if(!b)return;const v=Number(b.dataset.mood),s=sessions.find(x=>x.id===b.dataset.sid);if(!s||!db)return;await save(()=>db.collection("sessions").doc(s.id).update({mood:num(s.mood)===v?null:v}),"Saved")});
 buildWeightInputs();
 async function save(fn,ok){if(!store.connected){toast("Connect your sheet first, under Settings");return false}try{await fn();toast(ok);return true}catch(e){toast(e&&e.code==="quota_exceeded"?"Storage is full":"Couldn't save, try again");return false}}
 $("fl").onsubmit=async e=>{e.preventDefault();
   const k=$("lk").value,d={type:k,date:$("ld").value,feel:$("lf").value,notes:$("ln").value.trim()};if(formMood)d.mood=formMood;
   const fit={};[["min","fm"],["hr","fh"],["kcal","fk"]].forEach(([a,b])=>{const v=num($(b).value);if($(b).value!==""&&v!=null)fit[a]=v});if(Object.keys(fit).length)d.fit=fit;
-  if(k==="weights"){active().forEach(([x])=>{const el=$("w_"+x);if(!el)return;const v=num(el.value);if(el.value!==""&&v!=null)d[x]=v});const st=[...new Set(active().map(e=>e[4]))];if(st.length===1)d.sets=st[0]}
+  if(k==="weights"){if(Object.keys(formRatings).length)d.ratings=Object.fromEntries(Object.entries(formRatings).filter(([x])=>$("w_"+x)&&$("w_"+x).value!==""));formEx().forEach(([x])=>{const el=$("w_"+x);if(!el)return;const v=num(el.value);if(el.value!==""&&v!=null)d[x]=v});const st=[...new Set(active().map(e=>e[4]))];if(st.length===1)d.sets=st[0]}
   else{[["lengths","sl"],["meters","sm"],["perRest","sr"]].forEach(([a,b])=>{const v=num($(b).value);if($(b).value!==""&&v!=null)d[a]=v});if($("sx").value.trim())d.rest=$("sx").value.trim();{const p=parsePace($("sq").value);if(p)d.pace100=p}}
-  if(await save(()=>db.collection("sessions").add(d),"Session saved"))delete $("fl").dataset.dirty,$("fl").reset(),buildWeightInputs(),$("ld").value=iso(today()),$("lk").onchange(),formMood=0,drawFormMood();
+  if(editing){
+    const o=editing,c={},same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
+    const put=(k,v,old)=>{if(!same(v,old))c[k]=v??null};
+    put("date",d.date,o.date);put("feel",d.feel,o.feel||"ok");put("notes",d.notes,o.rawNotes??o.notes??"");put("mood",d.mood,num(o.mood)||undefined);
+    if(k==="weights"){formEx().forEach(([x])=>put(x,d[x],o[x]));const r=x=>Object.entries(x||{}).sort().join();if(r(d.ratings)!==r(o.ratings))c.ratings=d.ratings||{}}
+    else{["lengths","meters","perRest"].forEach(x=>put(x,d[x],o[x]));put("rest",d.rest||"",o.rest||"");put("pace100",d.pace100,o.pace100)}
+    const of=o.fit||{},cf={};["min","hr","kcal"].forEach(x=>{if(!same(fit[x],of[x]))cf[x]=fit[x]??null});
+    if(Object.keys(cf).length){c.fit=cf;if(k==="swim"&&cf.min!=null&&o.minutes!=null)c.minutes=cf.min}
+    if(!Object.keys(c).length){resetForm();toast("Nothing changed");return}
+    if(await save(()=>db.collection("sessions").doc(o.id).update(c),"Changes saved"))resetForm();
+    return}
+  if(await save(()=>db.collection("sessions").add(d),"Session saved"))resetForm();
 };
 $("fp").onsubmit=async e=>{e.preventDefault();const d={date:$("pd").value,time:$("pt").value,type:$("pk").value};if(await save(()=>db.collection("planned").add(d),"Added to plan"))$("fp").reset()};
 document.addEventListener("click",async e=>{const b=e.target.closest("[data-del]");if(b)await save(()=>db.collection("planned").doc(b.dataset.del).delete(),"Removed")});
@@ -271,7 +330,7 @@ store.onStatus(t=>{$("status").textContent=t});
 store.on(v=>{
   sessions=v.sessions;swimPlan=v.swimPlan;
   planned=v.planned.filter(p=>!sessions.some(s=>s.date===p.date&&s.type===p.type));
-  EX=v.exercises.filter(e=>/^[a-z0-9_]+$/.test(e.key)).map(e=>[e.key,e.name,e.detail,Math.min(2,Math.max(0,Number(e.n)||0)),e.sets,e.active,e.next,e.after]);
+  EX=v.exercises.filter(e=>/^[a-z0-9_]+$/.test(e.key)).map(e=>[e.key,e.name,e.detail,Math.min(2,Math.max(0,Number(e.n)||0)),e.sets,e.active,e.next,e.after,Muscles.of(e.key,e.muscles)]);
   START=Object.fromEntries(v.exercises.map(e=>[e.key,e.start]));
   LANES=v.lanes||{};$("lPlace").textContent=(v.laneInfo||{}).place||"";$("lSource").textContent=(v.laneInfo||{}).source||"";
   W0=mondayOf(sessions.length?pd(sessions.map(s=>s.date).sort()[0]):today());REV0=wkAdd(W0,15);
