@@ -98,5 +98,8 @@
 .cform{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:10px}
 .cform textarea{resize:vertical;min-height:52px;font-size:16px}
 .cform button{min-height:52px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .coachbtn{background:transparent;border:1px solid #f59a3c;color:#ffb057;flex:1 1 100%}
+.views a.vcoach{margin-left:auto;background:#ffb057;color:#1b1204}
+.views a.vcoach:hover{background:#ffc078}
+.views a.vcoach.on{background:#ffb057;color:#1b1204;outline:3px solid #fff;outline-offset:2px}

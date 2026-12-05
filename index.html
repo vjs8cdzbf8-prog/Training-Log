@@ -156,7 +156,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 <body>
 <section class="band lane"><div class="wrap">
   <div class="top"><div><h1>Training</h1><p>Weights and swimming</p></div><div class="status" id="status">Loading…</div></div>
-  <nav class="views" id="views"><a href="#plan" data-v="plan">Plan</a><a href="#calendar" data-v="calendar">Calendar</a><a href="#stats" data-v="stats">Stats</a><a href="#lanes" data-v="lanes">Lanes</a><a href="#coach" data-v="coach">Coach</a><a href="#settings" data-v="settings">Settings</a></nav>
+  <nav class="views" id="views"><a href="#plan" data-v="plan">Plan</a><a href="#calendar" data-v="calendar">Calendar</a><a href="#stats" data-v="stats">Stats</a><a href="#lanes" data-v="lanes">Lanes</a><a href="#settings" data-v="settings">Settings</a><a href="#coach" data-v="coach" class="vcoach">Coach</a></nav>
   <div class="hero v-plan">
     <div class="card" id="next"></div>
     <div class="card">
@@ -255,7 +255,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
   <div id="coachChat" hidden>
     <div class="cmsgs" id="coachMsgs" aria-live="polite"></div>
     <div class="acts"><button type="button" class="pri" id="coachAnalyse">Analyse latest session</button></div>
-    <form id="coachForm" class="cform"><label for="coachIn" class="sr">Ask the coach</label><textarea id="coachIn" rows="2" placeholder="Ask a question…" maxlength="2000"></textarea><button class="pri" id="coachSend" type="submit">Send</button></form>
+    <form id="coachForm" class="cform"><label for="coachIn" class="vh">Ask the coach</label><textarea id="coachIn" rows="2" placeholder="Ask a question…" maxlength="2000"></textarea><button class="pri" id="coachSend" type="submit">Send</button></form>
     <p class="note" id="coachUsage"></p>
     <p class="note">The coach can change your next workout in the sheet. It isn't a doctor or physio: for pain that's sharp or doesn't go away, see one.</p>
   </div>
