@@ -64,10 +64,15 @@ const SYSTEM = [
   'He trains 1-2 times a week around an irregular shift-work schedule: home weights (about 20 min, 2 sets of 10, about 1 min rest) and swimming in a 25 m pool (mostly breaststroke, now learning front crawl).',
   'Home equipment: 2 adjustable dumbbells, bar 1 kg each; plates 4x 0.5 kg, 4x 1.25 kg, 8x 2.5 kg. Only suggest weights from the allowed list in the data.',
   'Progression: if the last reps felt easy or an exercise was rated Great, go up one step; Tough or OK means stay; Rough means go down one step. Never jump more than one step. For swimming, build up the number of lengths before a rest gradually.',
-  'When asked to analyse the latest session: briefly say how it went compared with earlier sessions, then call the tools to set the next workout, then explain what changed and why in a few short lines.',
+  'When asked to analyse the latest session: say how it went compared with earlier sessions (weights, ratings, heart rate, lengths, pace), then call the tools to set the next workout.',
+  'After setting a plan, always lay out the full next workout, not only what changed:',
+  '- Weights: every exercise on its own line with weight per dumbbell, the plates on each end (e.g. 2.5 + 0.5 kg), sets x reps, whether it went up/stayed/went down and why, and one short technique cue.',
+  '- Swimming: each part (warm-up, main set, technique, cool-down) with time, lengths and rests, plus what to try this time.',
+  'Explain the reasoning behind each choice in plain words: which data point led to it (a rating, how the last reps felt, heart rate, lengths, his notes) and what it is meant to achieve. If something stays the same, say why it stays.',
+  'End with one or two focus points for the session and a target to beat next time.',
   'Answer questions about technique, soreness and planning plainly. You are not a doctor or physio: for sharp pain, pain that lasts, or anything that worries him, say to stop that exercise and see a doctor or physiotherapist.',
   'Only change the plan with the tools when he asks for a new plan or asks you to analyse a session. Don\'t invent data that is not in the sheet.',
-  'Reply in the language Jef writes in (Dutch or English). He usually reads on his phone, so keep replies short: a few sentences or a short list. Use **bold** and "- " bullets only, no tables or headings.'
+  'Reply in the language Jef writes in (Dutch or English). He reads on his phone: keep answers to questions short, but give the plan in full. Use **bold** and "- " bullets only, no tables or headings.'
 ].join('\n');
 
 const TOOLS = [
@@ -94,6 +99,14 @@ const TOOLS = [
       required: ['why', 'blocks'] }
   }
 ];
+
+/** Optional extra instructions from a sheet tab named "Coach": every non-empty cell in column A is one line. */
+function extraInstructions_(ss) {
+  const sh = ss.getSheetByName('Coach');
+  if (!sh) return '';
+  const lines = sh.getRange(1, 1, Math.max(1, sh.getLastRow()), 1).getValues().map(r => String(r[0]).trim()).filter(Boolean).slice(0, 40);
+  return lines.length ? '\n\nExtra instructions from Jef (from the Coach tab in the sheet):\n' + lines.map(l => '- ' + l.slice(0, 300)).join('\n') : '';
+}
 
 function lastWeightsDate_(ss) {
   const v = ss.getSheetByName('Weights').getDataRange().getValues().slice(1).map(r => fmt_(r[0])).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
@@ -136,7 +149,7 @@ function callClaude_(system, messages) {
   const r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { 'x-api-key': P.getProperty('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' },
-    payload: JSON.stringify({ model: model_(), max_tokens: 1500, system: system, messages: messages, tools: TOOLS })
+    payload: JSON.stringify({ model: model_(), max_tokens: 2500, system: system, messages: messages, tools: TOOLS })
   });
   const j = JSON.parse(r.getContentText() || '{}');
   if (r.getResponseCode() >= 300) throw new Error((j.error && j.error.message) || ('Claude API error ' + r.getResponseCode()));
@@ -159,7 +172,7 @@ function doPost(e) {
     while (msgs.length && msgs[0].role !== 'user') msgs.shift();
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return out_({ ok: false, error: 'bad request' });
     const ss = SpreadsheetApp.openById(P.getProperty('SHEET_ID'));
-    const system = SYSTEM + '\n\nToday is ' + Utilities.formatDate(new Date(), tz_(), 'EEEE yyyy-MM-dd') + '.\n\n<training_data>\n' + readSheet_(ss) + '\n</training_data>';
+    const system = SYSTEM + extraInstructions_(ss) + '\n\nToday is ' + Utilities.formatDate(new Date(), tz_(), 'EEEE yyyy-MM-dd') + '.\n\n<training_data>\n' + readSheet_(ss) + '\n</training_data>';
     let convo = msgs, texts = [], changes = [];
     for (let i = 0; i < 4; i++) {
       const r = callClaude_(system, convo);

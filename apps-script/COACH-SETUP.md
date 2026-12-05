@@ -45,6 +45,10 @@ With Claude Sonnet 5.5, one coaching chat costs roughly $0.05–0.15. The script
 keeps a running total per month and stops once `MONTHLY_LIMIT_USD` is reached.
 The Coach tab shows how much of the limit you've used.
 
+## Changing how the coach talks
+
+Add a tab called **Coach** to your training sheet. Every line in column A is an extra instruction the coach follows, for example "Always answer in Dutch". No need to redeploy for that.
+
 ## Updating the script
 
 After changing `coach.gs`, use **Deploy → Manage deployments → Edit → Version: New version**
