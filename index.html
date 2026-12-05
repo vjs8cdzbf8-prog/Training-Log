@@ -156,7 +156,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 <body>
 <section class="band lane"><div class="wrap">
   <div class="top"><div><h1>Training</h1><p>Weights and swimming</p></div><div class="status" id="status">Loading…</div></div>
-  <nav class="views" id="views"><a href="#plan" data-v="plan">Plan</a><a href="#calendar" data-v="calendar">Calendar</a><a href="#stats" data-v="stats">Stats</a><a href="#lanes" data-v="lanes">Lanes</a><a href="#settings" data-v="settings">Settings</a></nav>
+  <nav class="views" id="views"><a href="#plan" data-v="plan">Plan</a><a href="#calendar" data-v="calendar">Calendar</a><a href="#stats" data-v="stats">Stats</a><a href="#lanes" data-v="lanes">Lanes</a><a href="#coach" data-v="coach">Coach</a><a href="#settings" data-v="settings">Settings</a></nav>
   <div class="hero v-plan">
     <div class="card" id="next"></div>
     <div class="card">
@@ -187,7 +187,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
   </div>
   <div>
     <h2 id="flTitle">Log a session</h2>
-    <div class="acts" id="flOpen"><button type="button" class="pri" data-open="weights">+ Log weights</button><button type="button" class="pri" data-open="swim">+ Log swim</button></div>
+    <div class="acts" id="flOpen"><button type="button" class="pri" data-open="weights">+ Log weights</button><button type="button" class="pri" data-open="swim">+ Log swim</button><button type="button" class="coachbtn" data-coach="analyse">Ask the coach about my last session</button></div>
     <form id="fl" hidden>
       <div class="grid">
         <label hidden>Type<select id="lk"><option value="weights">Weights</option><option value="swim">Swim</option></select></label>
@@ -249,15 +249,30 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
   <p class="lkey"><span><i style="background:#fff;border:1px solid #b9c9d6"></i>Free</span><span><i style="background:#93d050;opacity:.6"></i>Schools</span><span><i style="background:#ff3b30;opacity:.55"></i>Clubs</span><span><i style="background:#1fa8e8;opacity:.6"></i>Pool</span><span>Right column: free lanes, blue when 2 or more</span></p>
   <p class="note" id="lSource"></p>
 </div></section>
+<section class="band v-coach" hidden><div class="wrap" style="max-width:760px;margin:0 auto">
+  <div class="chead"><h2 style="margin:0">Coach</h2><button type="button" class="sm" id="coachNew">New chat</button></div>
+  <div id="coachSetup" hidden><p>The coach isn't connected yet. Set it up once with your own Google Apps Script and Claude API key (see <b>apps-script/COACH-SETUP.md</b> in the app's GitHub repo), then add the link under <a href="#settings">Settings</a>.</p></div>
+  <div id="coachChat" hidden>
+    <div class="cmsgs" id="coachMsgs" aria-live="polite"></div>
+    <div class="acts"><button type="button" class="pri" id="coachAnalyse">Analyse latest session</button></div>
+    <form id="coachForm" class="cform"><label for="coachIn" class="sr">Ask the coach</label><textarea id="coachIn" rows="2" placeholder="Ask a question…" maxlength="2000"></textarea><button class="pri" id="coachSend" type="submit">Send</button></form>
+    <p class="note" id="coachUsage"></p>
+    <p class="note">The coach can change your next workout in the sheet. It isn't a doctor or physio: for pain that's sharp or doesn't go away, see one.</p>
+  </div>
+</div></section>
 <section class="band v-settings" hidden><div class="wrap" style="max-width:640px;margin:0 auto">
   <h2>Settings</h2><p id="setState" role="status"></p>
   <form id="fs" autocomplete="off"><label>Google script link<input id="setUrl" type="url" required></label><label>Access code<input id="setKey" type="password" required autocomplete="off"></label><button class="pri" type="submit">Connect</button></form>
   <p class="note">The link and code stay on this device and are never part of the app's public code.</p>
-  <button id="forget" style="margin-top:16px">Disconnect this device</button></div></section>
+  <button id="forget" style="margin-top:16px">Disconnect this device</button>
+  <h2 style="margin-top:36px">Coach</h2><p id="coachSetState" role="status"></p>
+  <form id="fc" autocomplete="off"><label>Coach script link<input id="coachSet" type="url" required></label><label>Coach access code<input id="coachKey" type="password" required autocomplete="off"></label><button class="pri" type="submit">Connect coach</button></form>
+  <button id="coachForget" style="margin-top:16px">Disconnect the coach</button></div></section>
 <div class="msg" id="msg"></div>
 
 <script src="muscles.js"></script>
 <script src="guides.js"></script>
 <script src="app.js"></script>
+<script src="coach.js"></script>
 </body>
 </html>
