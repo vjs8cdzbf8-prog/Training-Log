@@ -281,7 +281,7 @@ function renderLanes(){
   $("lGrid").innerHTML=h;
 }
 $("lDays").addEventListener("click",e=>{const b=e.target.closest("[data-ld]");if(b){lSel=b.dataset.ld;renderLanes()}});
-function showView(){const v=(location.hash||"#plan").slice(1),ok=["plan","calendar","stats","lanes","settings"].includes(v)?v:"plan";document.querySelectorAll(".v-settings").forEach(e=>e.hidden=ok!=="settings");document.querySelectorAll(".v-lanes").forEach(e=>e.hidden=ok!=="lanes");if(ok==="lanes")renderLanes();
+function showView(){const v=(location.hash||"#plan").slice(1),ok=["plan","calendar","stats","lanes","settings","coach"].includes(v)?v:"plan";document.querySelectorAll(".v-coach").forEach(e=>e.hidden=ok!=="coach");document.querySelectorAll(".v-settings").forEach(e=>e.hidden=ok!=="settings");document.querySelectorAll(".v-lanes").forEach(e=>e.hidden=ok!=="lanes");if(ok==="lanes")renderLanes();
   document.querySelectorAll(".v-plan").forEach(e=>e.hidden=ok!=="plan");document.querySelectorAll(".v-calendar").forEach(e=>e.hidden=ok!=="calendar");document.querySelectorAll(".v-stats").forEach(e=>e.hidden=ok!=="stats");
   document.querySelectorAll("#views a").forEach(a=>a.classList.toggle("on",a.dataset.v===ok));if(ok==="stats")renderStats();if(ok==="calendar")renderCal()}
 window.addEventListener("hashchange",showView);
@@ -348,6 +348,7 @@ document.addEventListener("submit",async e=>{const f=e.target.closest("[data-fit
 showView();
 $("fl").addEventListener("input",()=>{$("fl").dataset.dirty="1"});
 store.onStatus(t=>{$("status").textContent=t});
+window.TrainingApp={sync:()=>store.sync()};
 store.on(v=>{
   sessions=v.sessions;swimPlan=v.swimPlan;
   planned=v.planned.filter(p=>!sessions.some(s=>s.date===p.date&&s.type===p.type));

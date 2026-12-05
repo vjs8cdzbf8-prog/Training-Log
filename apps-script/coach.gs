@@ -1,0 +1,183 @@
+/**
+ * Training coach: a small Google Apps Script web app that lets the Training app
+ * talk to Claude. It reads your training sheet, sends it to Claude with your
+ * question, and lets Claude update the next workout in the sheet.
+ *
+ * Setup: see apps-script/COACH-SETUP.md.
+ * Script properties (Project Settings > Script properties):
+ *   ANTHROPIC_API_KEY  your Claude API key (never put it in the app's code)
+ *   ACCESS_CODE        a code of your choice; the app sends it with every request
+ *   SHEET_ID           the ID of your training Google Sheet
+ *   MONTHLY_LIMIT_USD  optional, default 3: the coach stops for the month once reached
+ *   MODEL              optional, default claude-sonnet-5-5
+ */
+const P = PropertiesService.getScriptProperties();
+const PRICES = { 'claude-sonnet-5-5': [2, 10], 'claude-opus-5-5': [4, 20], 'claude-haiku-5-5': [0.1, 0.5] };
+
+function model_() { return P.getProperty('MODEL') || 'claude-sonnet-5-5'; }
+function tz_() { return Session.getScriptTimeZone() || 'Europe/Brussels'; }
+function fmt_(v) { return v instanceof Date ? Utilities.formatDate(v, tz_(), 'yyyy-MM-dd') : String(v == null ? '' : v); }
+function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+function usage_() {
+  const k = 'usage-' + Utilities.formatDate(new Date(), tz_(), 'yyyy-MM');
+  const u = JSON.parse(P.getProperty(k) || '{"in":0,"out":0}');
+  const p = PRICES[model_()] || PRICES['claude-sonnet-5-5'];
+  u.usd = Math.round((u.in / 1e6 * p[0] + u.out / 1e6 * p[1]) * 100) / 100;
+  u.limit = Number(P.getProperty('MONTHLY_LIMIT_USD') || 3);
+  return u;
+}
+function addUsage_(r) {
+  if (!r) return;
+  const k = 'usage-' + Utilities.formatDate(new Date(), tz_(), 'yyyy-MM');
+  const u = JSON.parse(P.getProperty(k) || '{"in":0,"out":0}');
+  u.in += (r.input_tokens || 0) + (r.cache_creation_input_tokens || 0) + (r.cache_read_input_tokens || 0);
+  u.out += r.output_tokens || 0;
+  P.setProperty(k, JSON.stringify(u));
+}
+
+/** Weights one dumbbell can be loaded to: bar 1 kg; plates 4x0.5, 4x1.25, 8x2.5 kg, in pairs. */
+function allowed_(n) {
+  const per = n >= 2 ? [1, 1, 2] : [2, 2, 4], s = {};
+  for (let a = 0; a <= per[0]; a++) for (let b = 0; b <= per[1]; b++) for (let c = 0; c <= per[2]; c++) s[1 + a + b * 2.5 + c * 5] = 1;
+  return Object.keys(s).map(Number).sort((x, y) => x - y);
+}
+
+function table_(ss, name, rows) {
+  const sh = ss.getSheetByName(name);
+  if (!sh) return '';
+  const v = sh.getDataRange().getValues();
+  if (!v.length) return '';
+  const body = v.slice(1).filter(r => r.some(c => c !== '')).slice(-rows);
+  return '## ' + name + '\n' + [v[0]].concat(body).map(r => r.map(fmt_).join(' | ')).join('\n');
+}
+
+function readSheet_(ss) {
+  const wp = ss.getSheetByName('Weights plan').getDataRange().getValues();
+  const allowedTxt = wp.slice(1).filter(r => r[0]).map(r => '- ' + r[0] + ' (' + (Number(r[2]) || 1) + ' dumbbell' + (Number(r[2]) > 1 ? 's' : '') + '): ' + allowed_(Number(r[2]) || 1).join(', ') + ' kg').join('\n');
+  return [table_(ss, 'Weights', 12), table_(ss, 'Swim', 12), table_(ss, 'Planned', 10), table_(ss, 'Weights plan', 20), table_(ss, 'Swim plan', 30),
+    '## Weights each dumbbell can be loaded to\n' + allowedTxt].filter(Boolean).join('\n\n');
+}
+
+const SYSTEM = [
+  'You are the personal training coach inside Jef\'s training app. Jef is a beginner who started in late November 2026.',
+  'He trains 1-2 times a week around an irregular shift-work schedule: home weights (about 20 min, 2 sets of 10, about 1 min rest) and swimming in a 25 m pool (mostly breaststroke, now learning front crawl).',
+  'Home equipment: 2 adjustable dumbbells, bar 1 kg each; plates 4x 0.5 kg, 4x 1.25 kg, 8x 2.5 kg. Only suggest weights from the allowed list in the data.',
+  'Progression: if the last reps felt easy or an exercise was rated Great, go up one step; Tough or OK means stay; Rough means go down one step. Never jump more than one step. For swimming, build up the number of lengths before a rest gradually.',
+  'When asked to analyse the latest session: briefly say how it went compared with earlier sessions, then call the tools to set the next workout, then explain what changed and why in a few short lines.',
+  'Answer questions about technique, soreness and planning plainly. You are not a doctor or physio: for sharp pain, pain that lasts, or anything that worries him, say to stop that exercise and see a doctor or physiotherapist.',
+  'Only change the plan with the tools when he asks for a new plan or asks you to analyse a session. Don\'t invent data that is not in the sheet.',
+  'Reply in the language Jef writes in (Dutch or English). He usually reads on his phone, so keep replies short: a few sentences or a short list. Use **bold** and "- " bullets only, no tables or headings.'
+].join('\n');
+
+const TOOLS = [
+  {
+    name: 'set_next_weights',
+    description: 'Set the weight (and optionally the sets) for exercises in the next weights session. Only list exercises that change or need confirming.',
+    input_schema: { type: 'object', properties: {
+      exercises: { type: 'array', items: { type: 'object', properties: {
+        name: { type: 'string', description: 'Exercise name exactly as in the Weights plan sheet' },
+        next_kg: { type: 'number', description: 'kg per dumbbell, from the allowed list' },
+        sets: { type: 'string', description: 'Optional, e.g. 2x10 or 3x8' } }, required: ['name', 'next_kg'] } } },
+      required: ['exercises'] }
+  },
+  {
+    name: 'set_swim_plan',
+    description: 'Replace the swim plan for the next swim.',
+    input_schema: { type: 'object', properties: {
+      why: { type: 'string', description: 'One line: total time and what the plan is based on' },
+      blocks: { type: 'array', items: { type: 'object', properties: {
+        name: { type: 'string' }, time: { type: 'string', description: 'e.g. 5 min' }, details: { type: 'string' },
+        pattern: { type: 'string', description: 'Lane drawing tokens separated by spaces: L = length, B = backstroke length, R = rest, ... = repeat. E.g. "L L L L R ..."' } },
+        required: ['name', 'time', 'details', 'pattern'] } },
+      notes: { type: 'array', items: { type: 'string' } } },
+      required: ['why', 'blocks'] }
+  }
+];
+
+function lastWeightsDate_(ss) {
+  const v = ss.getSheetByName('Weights').getDataRange().getValues().slice(1).map(r => fmt_(r[0])).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+  return v.length ? v[v.length - 1] : '';
+}
+
+function applyTool_(ss, name, input) {
+  if (name === 'set_next_weights') {
+    const sh = ss.getSheetByName('Weights plan'), v = sh.getDataRange().getValues(), after = lastWeightsDate_(ss), done = [];
+    (input.exercises || []).forEach(e => {
+      const i = v.findIndex((r, j) => j > 0 && String(r[0]).trim().toLowerCase() === String(e.name || '').trim().toLowerCase());
+      if (i < 1) throw new Error('Unknown exercise: ' + e.name);
+      const kg = Number(e.next_kg), ok = allowed_(Number(v[i][2]) || 1);
+      if (ok.indexOf(kg) < 0) throw new Error(e.name + ': ' + kg + ' kg is not possible with these plates. Allowed: ' + ok.join(', '));
+      sh.getRange(i + 1, 7).setNumberFormat('@');
+      sh.getRange(i + 1, 6, 1, 2).setValues([[kg, after]]);
+      if (e.sets && /^\d+\s*[x×]\s*\d+(\/arm)?$/i.test(e.sets)) sh.getRange(i + 1, 4).setValue(e.sets.replace('×', 'x'));
+      done.push(v[i][0] + ' ' + kg + ' kg' + (e.sets ? ', ' + e.sets : ''));
+    });
+    return 'Saved next weights: ' + done.join('; ');
+  }
+  if (name === 'set_swim_plan') {
+    const sh = ss.getSheetByName('Swim plan');
+    const clean = s => String(s || '').slice(0, 300);
+    const rows = [['why', '', '', clean(input.why), '']];
+    (input.blocks || []).slice(0, 8).forEach(b => {
+      const pat = String(b.pattern || '').split(/\s+/).filter(t => /^(L|B|R|\.\.\.)$/.test(t)).slice(0, 14).join(' ');
+      rows.push(['block', clean(b.name), clean(b.time), clean(b.details), pat]);
+    });
+    (input.notes || []).slice(0, 6).forEach(n => rows.push(['note', '', '', clean(n), '']));
+    const last = sh.getLastRow();
+    if (last > 1) sh.getRange(2, 1, last - 1, 5).clearContent();
+    sh.getRange(2, 1, rows.length, 5).setValues(rows);
+    return 'Saved swim plan with ' + (rows.length - 1) + ' rows';
+  }
+  throw new Error('Unknown tool ' + name);
+}
+
+function callClaude_(system, messages) {
+  const r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-api-key': P.getProperty('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' },
+    payload: JSON.stringify({ model: model_(), max_tokens: 1500, system: system, messages: messages, tools: TOOLS })
+  });
+  const j = JSON.parse(r.getContentText() || '{}');
+  if (r.getResponseCode() >= 300) throw new Error((j.error && j.error.message) || ('Claude API error ' + r.getResponseCode()));
+  addUsage_(j.usage);
+  return j;
+}
+
+function doPost(e) {
+  let req;
+  try { req = JSON.parse(e.postData.contents); } catch (x) { return out_({ ok: false, error: 'bad request' }); }
+  if (!req.key || req.key !== P.getProperty('ACCESS_CODE')) return out_({ ok: false, error: 'unauthorized' });
+  if (req.ping) return out_({ ok: true, usage: usage_() });
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return out_({ ok: false, error: 'busy' });
+  try {
+    const u = usage_();
+    if (u.usd >= u.limit) return out_({ ok: false, error: 'limit', usage: u });
+    const msgs = (req.messages || []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+      .slice(-20).map(m => ({ role: m.role, content: m.content.slice(0, 4000) }));
+    while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+    if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return out_({ ok: false, error: 'bad request' });
+    const ss = SpreadsheetApp.openById(P.getProperty('SHEET_ID'));
+    const system = SYSTEM + '\n\nToday is ' + Utilities.formatDate(new Date(), tz_(), 'EEEE yyyy-MM-dd') + '.\n\n<training_data>\n' + readSheet_(ss) + '\n</training_data>';
+    let convo = msgs, texts = [], changes = [];
+    for (let i = 0; i < 4; i++) {
+      const r = callClaude_(system, convo);
+      const t = (r.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+      if (t) texts.push(t);
+      const uses = (r.content || []).filter(c => c.type === 'tool_use');
+      if (r.stop_reason !== 'tool_use' || !uses.length) break;
+      const results = uses.map(t2 => {
+        let res, err = false;
+        try { res = applyTool_(ss, t2.name, t2.input); changes.push(res); } catch (x) { res = 'Error: ' + x.message; err = true; }
+        return { type: 'tool_result', tool_use_id: t2.id, content: res, is_error: err };
+      });
+      convo = convo.concat([{ role: 'assistant', content: r.content }, { role: 'user', content: results }]);
+    }
+    return out_({ ok: true, reply: texts.join('\n\n'), changes: changes, usage: usage_() });
+  } catch (x) {
+    return out_({ ok: false, error: String(x.message || x) });
+  } finally {
+    lock.releaseLock();
+  }
+}
