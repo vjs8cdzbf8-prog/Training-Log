@@ -77,11 +77,11 @@
 #flOpen{margin-top:4px}#flOpen button{flex:1 1 150px}
 .gbtn{min-height:34px;padding:0 14px;border-radius:99px;font:600 14px Inter,sans-serif;background:transparent;border:1px solid #f59a3c;color:#ffb057;white-space:nowrap}
 .gbtn[aria-expanded=true]{background:rgba(245,154,60,.16)}
-.pick>.gb-d{grid-area:4/3;justify-self:end;margin-top:6px}
+.pick>.gb-d{grid-area:1/3/4/4;justify-self:end;align-self:center;margin-top:62px}
+.pick:has(>.gb-d)>.kg{margin-bottom:40px}
 .pick>b .gb-m{display:none}
 .pick>.gpanel{grid-column:1/-1;grid-row:6}
-@media(max-width:1000px){.pick>.gb-d{display:none}.pick>b .gb-m{display:inline-flex;align-items:center;min-height:30px;padding:0 11px;font-size:13px;margin-left:8px;vertical-align:1px}}
-@media(min-width:1001px) and (max-width:1199px){.pick>.why{grid-area:5/1/6/4}}
+@media(max-width:1000px){.pick>.gb-d{display:none}.pick:has(>.gb-d)>.kg{margin-bottom:0}.pick>b .gb-m{display:inline-flex;align-items:center;min-height:30px;padding:0 11px;font-size:13px;margin-left:8px;vertical-align:1px}}
 .gpanel{margin-top:10px;padding:12px 14px;border-radius:10px;background:var(--soft);border:1px solid var(--line);font-size:14px;line-height:1.5;cursor:default}
 .gpanel ol{margin:0 0 8px;padding-left:20px}.gpanel ol li{margin:4px 0}
 .gpanel p{margin:8px 0}.gpanel ul{margin:0 0 10px;padding-left:18px;color:var(--mute)}
