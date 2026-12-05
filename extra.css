@@ -75,9 +75,13 @@
 .sth .tr{margin-left:auto}.sth .tr+.mtag{margin-left:0}
 .bvs{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
 #flOpen{margin-top:4px}#flOpen button{flex:1 1 150px}
-.pick>.gwrap{grid-column:1/-1;grid-row:6;margin-top:6px}
-.gbtn{min-height:36px;padding:0 14px;border-radius:99px;font-size:14px;background:transparent;border:1px solid #f59a3c;color:#ffb057}
-.gbtn[aria-expanded=true]{background:rgba(245,154,60,.14)}
+.gbtn{min-height:34px;padding:0 14px;border-radius:99px;font:600 14px Inter,sans-serif;background:transparent;border:1px solid #f59a3c;color:#ffb057;white-space:nowrap}
+.gbtn[aria-expanded=true]{background:rgba(245,154,60,.16)}
+.pick>.gb-d{grid-area:4/3;justify-self:end;margin-top:6px}
+.pick>b .gb-m{display:none}
+.pick>.gpanel{grid-column:1/-1;grid-row:6}
+@media(max-width:1000px){.pick>.gb-d{display:none}.pick>b .gb-m{display:inline-flex;align-items:center;min-height:30px;padding:0 11px;font-size:13px;margin-left:8px;vertical-align:1px}}
+@media(min-width:1001px) and (max-width:1199px){.pick>.why{grid-area:5/1/6/4}}
 .gpanel{margin-top:10px;padding:12px 14px;border-radius:10px;background:var(--soft);border:1px solid var(--line);font-size:14px;line-height:1.5;cursor:default}
 .gpanel ol{margin:0 0 8px;padding-left:20px}.gpanel ol li{margin:4px 0}
 .gpanel p{margin:8px 0}.gpanel ul{margin:0 0 10px;padding-left:18px;color:var(--mute)}
