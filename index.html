@@ -187,9 +187,10 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
   </div>
   <div>
     <h2 id="flTitle">Log a session</h2>
-    <form id="fl">
+    <div class="acts" id="flOpen"><button type="button" class="pri" data-open="weights">+ Log weights</button><button type="button" class="pri" data-open="swim">+ Log swim</button></div>
+    <form id="fl" hidden>
       <div class="grid">
-        <label>Type<select id="lk"><option value="weights">Weights</option><option value="swim">Swim</option></select></label>
+        <label hidden>Type<select id="lk"><option value="weights">Weights</option><option value="swim">Swim</option></select></label>
         <label>Date<input type="date" id="ld" required></label>
         <label>Last reps felt<select id="lf"><option value="easy">Easy</option><option value="ok" selected>OK, felt it</option><option value="hard">Hard</option></select></label>
       </div>
@@ -199,6 +200,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
         <label>Lengths<input type="number" id="sl" min="0" inputmode="numeric"></label>
         <label>Metres<input type="number" id="sm" min="0" inputmode="numeric"></label>
         <label>Lengths before rest<input type="number" id="sr" min="1" value="2"></label>
+        <label>Longest without rest<input type="number" id="sn" min="0" inputmode="numeric"></label>
         <label>Rest<input id="sx" placeholder="30–60 s"></label>
         <label>Pace /100 m<input id="sq" placeholder="3:25" inputmode="decimal"></label>
       </div>
@@ -208,7 +210,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
         <label>Active kcal<input type="number" id="fk" min="0"></label>
       </div>
       <label>Notes<input id="ln"></label>
-      <div class="acts"><button class="pri" id="flSave" type="submit">Save session</button><button type="button" id="flCancel" hidden>Cancel</button></div>
+      <div class="acts"><button class="pri" id="flSave" type="submit">Save session</button><button type="button" id="flCancel">Cancel</button></div>
     </form>
   </div>
 </div></section>

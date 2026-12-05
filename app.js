@@ -160,7 +160,7 @@ function renderLog(){
   $("log").innerHTML=(l.length?l.map(s=>{
     const f=s.fit||{};const fit=[num(f.min)!=null&&num(f.min)!==num(s.minutes)?f.min+" min":"",num(f.hr)!=null?f.hr+" bpm avg":"",num(f.kcal)!=null?f.kcal+" kcal":""].filter(Boolean);
     const feel=s.type==="swim"?"":({easy:"Felt easy",ok:"Felt it at the end",hard:"Hard"}[s.feel]||"");
-    const body=s.type==="swim"?[s.lengths!=null?s.lengths+" lengths":"",s.meters!=null?s.meters+" m":"",s.minutes!=null?s.minutes+" min":"",num(s.pace100)?fmtPace(s.pace100)+" /100 m":"",s.perRest?s.perRest+" lengths per rest":"",s.rest?"rest "+s.rest:""]:[];
+    const body=s.type==="swim"?[s.lengths!=null?s.lengths+" lengths":"",s.meters!=null?s.meters+" m":"",s.minutes!=null?s.minutes+" min":"",num(s.pace100)?fmtPace(s.pace100)+" /100 m":"",s.longest!=null?s.longest+" lengths non-stop":"",s.perRest?s.perRest+" lengths per rest":"",s.rest?"rest "+s.rest:""]:[];
     return`<div class="log"><h3>${ico(s.type)} ${esc(nice(s.date))} ${moodTag(s.mood)}</h3><div class="chips">${body.filter(Boolean).map(c=>`<span class="chip">${esc(c)}</span>`).join("")}${fit.map(c=>`<span class="chip">${esc(c)}</span>`).join("")}</div>${exDetail(s)}<span class="mute">${esc([feel,s.notes].filter(Boolean).join(" · "))}</span>${fit.length?"":`<details><summary>+ Add Apple Fitness data</summary><form data-fit="${esc(s.id)}"><div class="grid"><label>Minutes<input type="number" name="min" min="0"></label><label>Avg heart rate<input type="number" name="hr" min="0"></label><label>Active kcal<input type="number" name="kcal" min="0"></label></div><button class="pri" type="submit">Save</button></form></details>`}${acts(s)}</div>`;
   }).join(""):`<p class="empty">No sessions last week or this week.</p>`)+(older?`<p class="note">${older} older session${older===1?"":"s"} in the <a href="#calendar">calendar</a>.</p>`:"");
 }
@@ -177,7 +177,7 @@ function exDetail(s){
   const l=EX.filter(([k])=>num(s[k])!=null&&s[k]!=null);
   return l.length?`<div class="logx"><div class="exlist">${l.map(e=>`<div class="exl"><b>${esc(e[1])}</b><span class="lkg">${esc(s[e[0]])} kg${e[3]>1?" ×2":""}</span>${moodTag((s.ratings||{})[e[0]])}<small>${esc(Muscles.label(e[8]))}</small></div>`).join("")}</div>${Muscles.svg(Muscles.merge(l.map(e=>e[8])),"lg")}</div>`:""}
 function sessHtml(s){const f=s.fit||{};
-  const rows=s.type==="swim"?[["Lengths",s.lengths],["Distance",s.meters!=null?s.meters+" m":""],["Time",s.minutes!=null?s.minutes+" min":""],["Pace",num(s.pace100)?fmtPace(s.pace100)+" /100 m":""],["Lengths before rest",s.perRest],["Rest",s.rest]]:[["Sets",s.sets||"2 × 10"]];
+  const rows=s.type==="swim"?[["Lengths",s.lengths],["Distance",s.meters!=null?s.meters+" m":""],["Time",s.minutes!=null?s.minutes+" min":""],["Pace",num(s.pace100)?fmtPace(s.pace100)+" /100 m":""],["Longest without rest",s.longest!=null?s.longest+" lengths":""],["Lengths before rest",s.perRest],["Rest",s.rest]]:[["Sets",s.sets||"2 × 10"]];
   const fit=[["Time",f.min!=null&&num(f.min)!==num(s.minutes)?f.min+" min":""],["Avg heart rate",f.hr!=null?f.hr+" bpm":""],["Active energy",f.kcal!=null?f.kcal+" kcal":""]];
   return`<div class="sess">${ico(s.type)}${moodTag(s.mood)}${s.type==="swim"?"":exDetail(s)}${kv(rows.concat(fit,s.type==="swim"?[]:[["Last reps felt",FEEL[s.feel]||s.feel||""]]))}${s.notes?`<p class="note">${esc(s.notes)}</p>`:""}${s.type==="swim"?exDetail(s):""}${acts(s)}</div>`}
 function renderDay(){
@@ -187,14 +187,27 @@ function renderDay(){
 const SI={hr:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.6 1.2 4.3 2.5h2c.7-1.3 2.2-2.5 4.3-2.5 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>',time:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2.5h4"/></svg>',len:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-3-3M20 16H5l3 3"/></svg>',db:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="2" y="8" width="3.5" height="8" rx="1"/><rect x="5.5" y="10.8" width="13" height="2.4"/><rect x="18.5" y="8" width="3.5" height="8" rx="1"/></svg>'};
 const SHORT={squat:"Squat",row:"Row",floor:"Floor press",rdl:"Deadlift",ohp:"Shoulder"};
 let tFilter="all";
+const TR={up:["M5 19L19 5M9 5H19V15","Progress"],flat:["M3 12H21M14 5L21 12L14 19","About the same"],down:["M5 5L19 19M19 9V19H9","Lighter or shorter"]};
+function sessTrend(s){
+  const prev=sessions.filter(x=>x.type===s.type&&x.id!==s.id&&(x.date<s.date||x.date===s.date&&x.id<s.id)).sort((a,b)=>b.date.localeCompare(a.date)||b.id.localeCompare(a.id))[0];
+  if(!prev)return"";let d=0,why="";
+  if(s.type==="swim"){
+    const m=[["longest","lengths without rest",1],["lengths","lengths",1],["pace100","pace",-1]].find(([k])=>num(s[k])&&num(prev[k]));
+    if(!m)return"";d=Math.sign((num(s[m[0]])-num(prev[m[0]]))*m[2]);why=m[1];
+  }else{
+    let u=0,w=0;EX.forEach(([k])=>{const a=num(s[k]),b=num(prev[k]);if(s[k]==null||prev[k]==null||a==null||b==null)return;if(a>b+1e-9)u++;else if(a<b-1e-9)w++});
+    if(!u&&!w&&!EX.some(([k])=>s[k]!=null&&prev[k]!=null))return"";d=u&&!w?1:w&&!u?-1:0;why=u&&w?"some weights up, some down":"weights";
+  }
+  const t=d>0?"up":d<0?"down":"flat",l=`${TR[t][1]} vs ${short(pd(prev.date))} (${why})`;
+  return`<svg class="tr ${t}" viewBox="0 0 24 24" role="img" aria-label="${esc(l)}"><title>${esc(l)}</title><path d="${TR[t][0]}"/></svg>`}
 function renderTiles(){
   const l=sorted().filter(s=>tFilter==="all"||s.type===tFilter);
   const r=(ic,v,cls)=>`<span class="sr${cls?" "+cls:""}"><i>${SI[ic]}</i><span class="sn">${v}</span></span>`,rx=(name,w,x,reps)=>`<span class="sr srx"><i>${SI.db}</i><span class="sn">${name}</span><span class="sw">${w}</span><span class="sx">${x}</span><span class="sp">${reps}</span></span>`;
   $("sessTiles").innerHTML=l.length?l.map(s=>{const f=s.fit||{},m=moodOf(s.mood),hr=num(f.hr)!=null?esc(f.hr)+" bpm":"– bpm";
     const big=(v,l)=>`<span class="bv"><b>${v}</b><small>${l}</small></span>`;
-    const body=s.type==="swim"?`<span class="bvs">${big(esc(s.lengths??"–"),"lengths")}${big(esc(num(s.minutes)??num(f.min)??"–")+" min","time")}${big(hr,"avg heart rate")}${big(num(s.pace100)?fmtPace(s.pace100):"–","pace /100 m")}</span>`
+    const body=s.type==="swim"?`<span class="bvs">${big(esc(s.lengths??"–"),"lengths")}${big(esc(num(s.minutes)??num(f.min)??"–")+" min","time")}${big(hr,"avg heart rate")}${big(num(s.pace100)?fmtPace(s.pace100):"–","pace /100 m")}${big(esc(s.longest??"–"),"lengths non-stop")}</span>`
       :EX.filter(([k])=>num(s[k])!=null).map(([k,,,c])=>rx(esc(SHORT[k]||exOf(k)[1]),`<b>${esc(s[k])} kg</b>`,c>1?"×2":"",esc(s.sets||"2×10"))).join("")+r("hr",`<b>${hr}</b>`,"hr");
-    return`<button class="stile" data-day="${esc(s.date)}" style="${m?`border-color:${m[4]};`:""}"><span class="sth">${ico(s.type)}<b>${esc(pd(s.date).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))}</b>${moodTag(s.mood)}</span><span class="stv">${body}</span></button>`}).join(""):`<p class="empty">No ${tFilter==="all"?"sessions":tFilter==="swim"?"swims":"weights sessions"} yet.</p>`;
+    return`<button class="stile" data-day="${esc(s.date)}" style="${m?`border-color:${m[4]};`:""}"><span class="sth">${ico(s.type)}<b>${esc(pd(s.date).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))}</b>${sessTrend(s)}${moodTag(s.mood)}</span><span class="stv">${body}</span></button>`}).join(""):`<p class="empty">No ${tFilter==="all"?"sessions":tFilter==="swim"?"swims":"weights sessions"} yet.</p>`;
 }
 function renderCal(){
   const y=calM.getFullYear(),m=calM.getMonth();
@@ -235,6 +248,7 @@ function renderStats(){
   const sc=$("scharts");sc.innerHTML="";
   chartBox(sc,"Lengths per swim","25 m pool",sw.filter(s=>num(s.lengths)!=null).map(s=>({x:s.date,y:num(s.lengths)})),"","var(--pool)");
   chartBox(sc,"Pace per 100 m","lower is faster",sw.filter(s=>num(s.pace100)!=null).map(s=>({x:s.date,y:num(s.pace100)})),"","var(--pool)",fmtPace);
+  chartBox(sc,"Longest without a rest","lengths in one go",sw.filter(s=>num(s.longest)!=null).map(s=>({x:s.date,y:num(s.longest)})),"","var(--pool)");
   chartBox(sc,"Lengths before a rest","the progress goal",sw.filter(s=>num(s.perRest)!=null).map(s=>({x:s.date,y:num(s.perRest)})),"","var(--pool)");
   chartBox(sc,"Average heart rate","from Apple Fitness, all sessions",asc.filter(s=>s.fit&&num(s.fit.hr)!=null).map(s=>({x:s.date,y:num(s.fit.hr)})),"","var(--rope)");
   let h="";const n=Math.max(4,weeks);
@@ -281,12 +295,15 @@ function formEx(){return editing?EX.filter(e=>e[5]||editing[e[0]]!=null):active(
 function buildWeightInputs(force){if($("fl").dataset.dirty&&!force)return;const n=nextWeights();
   $("lw").innerHTML=`<div class="exin exh" aria-hidden="true"><span>Exercise</span><span>kg</span><span>How did it go?</span></div>`+formEx().map(([k,name,,,,,,,m])=>{const v=editing?editing[k]??"":n.ex.find(e=>e.k===k).kg;return`<div class="exin"><label for="w_${k}">${esc(name)}</label><input type="number" id="w_${k}" step="0.5" min="0" inputmode="decimal" aria-label="${esc(name)} in kg" value="${esc(v)}">${rateSelect(k,name)}</div>`}).join("")}
 $("lw").addEventListener("change",e=>{const b=e.target.closest("[data-rate]");if(!b)return;const k=b.dataset.rate,v=Number(b.value);if(v)formRatings[k]=v;else delete formRatings[k];$("fl").dataset.dirty="1";b.style.cssText=rateStyle(v)});
-function resetForm(){editing=null;formRatings={};formMood=0;delete $("fl").dataset.dirty;$("fl").reset();$("ld").value=iso(today());$("lk").disabled=false;$("lk").onchange();drawFormMood();$("flTitle").textContent="Log a session";$("flSave").textContent="Save session";$("flCancel").hidden=true;buildWeightInputs(true)}
+function resetForm(){editing=null;formRatings={};formMood=0;delete $("fl").dataset.dirty;$("fl").reset();$("ld").value=iso(today());$("lk").disabled=false;$("lk").onchange();drawFormMood();$("flTitle").textContent="Log a session";$("flSave").textContent="Save session";$("fl").hidden=true;$("flOpen").hidden=false;buildWeightInputs(true)}
+const kind=t=>t==="swim"?"swim":"weights";
+function openForm(t){resetForm();$("lk").value=kind(t);$("lk").onchange();$("flTitle").textContent="Log "+kind(t);$("fl").hidden=false;$("flOpen").hidden=true;$("ld").focus({preventScroll:true})}
+$("flOpen").addEventListener("click",e=>{const b=e.target.closest("[data-open]");if(b)openForm(b.dataset.open)});
 function startEdit(s){
   resetForm();editing=s;formRatings={...s.ratings};formMood=num(s.mood)||0;drawFormMood();$("fl").dataset.dirty="1";
   $("lk").value=s.type;$("lk").disabled=true;$("lk").onchange();$("ld").value=s.date;$("lf").value=s.feel||"ok";$("ln").value=s.rawNotes??s.notes??"";
-  const f=s.fit||{};[["fm",f.min],["fh",f.hr],["fk",f.kcal],["sl",s.lengths],["sm",s.meters],["sr",s.perRest],["sx",s.rest],["sq",s.pace100?fmtPace(s.pace100).replace("'",":").replace('"',""):""]].forEach(([i,v])=>{$(i).value=v??""});
-  buildWeightInputs(true);$("flTitle").textContent="Edit session";$("flSave").textContent="Save changes";$("flCancel").hidden=false;
+  const f=s.fit||{};[["fm",f.min],["fh",f.hr],["fk",f.kcal],["sl",s.lengths],["sm",s.meters],["sr",s.perRest],["sn",s.longest],["sx",s.rest],["sq",s.pace100?fmtPace(s.pace100).replace("'",":").replace('"',""):""]].forEach(([i,v])=>{$(i).value=v??""});
+  buildWeightInputs(true);$("flTitle").textContent="Edit "+kind(s.type);$("flSave").textContent="Save changes";$("fl").hidden=false;$("flOpen").hidden=true;
   location.hash="#plan";setTimeout(()=>$("flTitle").scrollIntoView({behavior:"smooth",block:"start"}),60)}
 $("flCancel").onclick=()=>resetForm();
 document.addEventListener("click",async e=>{
@@ -307,13 +324,13 @@ $("fl").onsubmit=async e=>{e.preventDefault();
   const k=$("lk").value,d={type:k,date:$("ld").value,feel:$("lf").value,notes:$("ln").value.trim()};if(formMood)d.mood=formMood;
   const fit={};[["min","fm"],["hr","fh"],["kcal","fk"]].forEach(([a,b])=>{const v=num($(b).value);if($(b).value!==""&&v!=null)fit[a]=v});if(Object.keys(fit).length)d.fit=fit;
   if(k==="weights"){if(Object.keys(formRatings).length)d.ratings=Object.fromEntries(Object.entries(formRatings).filter(([x])=>$("w_"+x)&&$("w_"+x).value!==""));formEx().forEach(([x])=>{const el=$("w_"+x);if(!el)return;const v=num(el.value);if(el.value!==""&&v!=null)d[x]=v});const st=[...new Set(active().map(e=>e[4]))];if(st.length===1)d.sets=st[0]}
-  else{[["lengths","sl"],["meters","sm"],["perRest","sr"]].forEach(([a,b])=>{const v=num($(b).value);if($(b).value!==""&&v!=null)d[a]=v});if($("sx").value.trim())d.rest=$("sx").value.trim();{const p=parsePace($("sq").value);if(p)d.pace100=p}}
+  else{[["lengths","sl"],["meters","sm"],["perRest","sr"],["longest","sn"]].forEach(([a,b])=>{const v=num($(b).value);if($(b).value!==""&&v!=null)d[a]=v});if($("sx").value.trim())d.rest=$("sx").value.trim();{const p=parsePace($("sq").value);if(p)d.pace100=p}}
   if(editing){
     const o=editing,c={},same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
     const put=(k,v,old)=>{if(!same(v,old))c[k]=v??null};
     put("date",d.date,o.date);put("feel",d.feel,o.feel||"ok");put("notes",d.notes,o.rawNotes??o.notes??"");put("mood",d.mood,num(o.mood)||undefined);
     if(k==="weights"){formEx().forEach(([x])=>put(x,d[x],o[x]));const r=x=>Object.entries(x||{}).sort().join();if(r(d.ratings)!==r(o.ratings))c.ratings=d.ratings||{}}
-    else{["lengths","meters","perRest"].forEach(x=>put(x,d[x],o[x]));put("rest",d.rest||"",o.rest||"");put("pace100",d.pace100,o.pace100)}
+    else{["lengths","meters","perRest","longest"].forEach(x=>put(x,d[x],o[x]));put("rest",d.rest||"",o.rest||"");put("pace100",d.pace100,o.pace100)}
     const of=o.fit||{},cf={};["min","hr","kcal"].forEach(x=>{if(!same(fit[x],of[x]))cf[x]=fit[x]??null});
     if(Object.keys(cf).length){c.fit=cf;if(k==="swim"&&cf.min!=null&&o.minutes!=null)c.minutes=cf.min}
     if(!Object.keys(c).length){resetForm();toast("Nothing changed");return}
