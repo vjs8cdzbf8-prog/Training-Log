@@ -43,7 +43,7 @@ const store=(()=>{
     setTimeout(()=>{notify();sync()},0)}
   return{
     get connected(){return!!cfg},get url(){return cfg?cfg.url:""},get pending(){return queue.length},
-    on(f){listeners.push(f);f(view())},onStatus(f){status.push(f)},sync,
+    on(f){listeners.push(f);f(view())},onStatus(f){status.push(f)},sync,refresh:notify,
     async connect(url,key){const c={url,key};const r=await post(c,[]);if(!r.ok)throw new Error(r.error==="unauthorized"?"Access code refused":"The sheet reported an error");cfg=c;base={...base,...r.data};persist();notify();sync()},
     forget(){cfg=null;queue=[];base={sessions:[],planned:[],swimPlan:null,exercises:[],lanes:{},laneInfo:{}};try{localStorage.removeItem(STORE)}catch(e){}notify()},
     db:{collection:c=>({add:async data=>push({op:"set",c,id:uid(),data}),doc:id=>({update:async data=>push({op:"update",c,id,data}),delete:async()=>push({op:"delete",c,id})})})}
@@ -348,12 +348,13 @@ document.addEventListener("submit",async e=>{const f=e.target.closest("[data-fit
 showView();
 $("fl").addEventListener("input",()=>{$("fl").dataset.dirty="1"});
 store.onStatus(t=>{$("status").textContent=t});
-window.TrainingApp={sync:()=>store.sync()};
+window.TrainingApp={sync:()=>store.sync(),refresh:()=>store.refresh()};
 store.on(v=>{
   sessions=v.sessions;swimPlan=v.swimPlan;
   planned=v.planned.filter(p=>!sessions.some(s=>s.date===p.date&&s.type===p.type));
-  const G=window.Guides||{},alias=e=>String(e.name||"").toLowerCase().replace(/[^a-z]/g,""),mus=e=>{const m=Muscles.of(e.key,e.muscles);return m.main.length||m.also.length?m:Muscles.of(alias(e),e.muscles)};
-  v.exercises.forEach(e=>{if(!G[e.key]&&G[alias(e)])G[e.key]=G[alias(e)]});
+  const G=window.Guides||(window.Guides={}),alias=e=>String(e.name||"").toLowerCase().replace(/[^a-z]/g,""),info=e=>(window.ExInfo||{})[alias(e)],
+    mus=e=>{const i=info(e);if(i&&(i.main||i.also))return Muscles.of(e.key,i.main+"|"+i.also);const m=Muscles.of(e.key,e.muscles);return m.main.length||m.also.length?m:Muscles.of(alias(e),e.muscles)};
+  v.exercises.forEach(e=>{const i=info(e);if(i&&i.steps&&i.steps.length)G[e.key]={feel:i.feel,steps:i.steps,tips:i.tips||[],video:i.video};else if(!G[e.key]&&G[alias(e)])G[e.key]=G[alias(e)]});
   EX=v.exercises.filter(e=>/^[a-z0-9_]+$/.test(e.key)).map(e=>[e.key,e.name,e.detail,Math.min(2,Math.max(0,Number(e.n)||0)),e.sets,e.active,e.next,e.after,mus(e)]);
   START=Object.fromEntries(v.exercises.map(e=>[e.key,e.start]));
   LANES=v.lanes||{};$("lPlace").textContent=(v.laneInfo||{}).place||"";$("lSource").textContent=(v.laneInfo||{}).source||"";

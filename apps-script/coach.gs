@@ -1,7 +1,8 @@
 /**
  * Training coach: a small Google Apps Script web app that lets the Training app
  * talk to Claude. It reads your training sheet, sends it to Claude with your
- * question, and lets Claude update the next workout in the sheet.
+ * question, and lets Claude update the next workout in the sheet and add new
+ * exercises, with their how-to guide and muscles, to the "Exercise info" tab.
  *
  * Setup: see apps-script/COACH-SETUP.md.
  * Script properties (Project Settings > Script properties):
@@ -54,7 +55,7 @@ function table_(ss, name, rows) {
 
 function readSheet_(ss) {
   const wp = ss.getSheetByName('Weights plan').getDataRange().getValues();
-  const allowedTxt = wp.slice(1).filter(r => r[0]).map(r => '- ' + r[0] + ' (' + (Number(r[2]) || 1) + ' dumbbell' + (Number(r[2]) > 1 ? 's' : '') + '): ' + allowed_(Number(r[2]) || 1).join(', ') + ' kg').join('\n');
+  const allowedTxt = wp.slice(1).filter(r => r[0]).map(r => String(r[2]) === '0' ? '- ' + r[0] + ': bodyweight, no weight' : '- ' + r[0] + ' (' + (Number(r[2]) || 1) + ' dumbbell' + (Number(r[2]) > 1 ? 's' : '') + '): ' + allowed_(Number(r[2]) || 1).join(', ') + ' kg').join('\n');
   return [table_(ss, 'Weights', 12), table_(ss, 'Swim', 12), table_(ss, 'Planned', 10), table_(ss, 'Weights plan', 20), table_(ss, 'Swim plan', 30),
     '## Weights each dumbbell can be loaded to\n' + allowedTxt].filter(Boolean).join('\n\n');
 }
@@ -71,6 +72,7 @@ const SYSTEM = [
   'Explain the reasoning behind each choice in plain words: which data point led to it (a rating, how the last reps felt, heart rate, lengths, his notes) and what it is meant to achieve. If something stays the same, say why it stays.',
   'End with one or two focus points for the session and a target to beat next time.',
   'Answer questions about technique, soreness and planning plainly. You are not a doctor or physio: for sharp pain, pain that lasts, or anything that worries him, say to stop that exercise and see a doctor or physiotherapist.',
+  'Adding exercises: only when Jef asks for a new exercise. Use save_exercise, and always fill in the full how-to guide (where he should feel it, 4-6 short numbered steps, 1-3 tips) and the main and supporting muscles, so the app can show the guide and colour the body figure. Bodyweight exercises (plank, push-up, ...) get 0 dumbbells and 0 kg; never set weights for them with set_next_weights.',
   'Only change the plan with the tools when he asks for a new plan or asks you to analyse a session. Don\'t invent data that is not in the sheet.',
   'Reply in the language Jef writes in (Dutch or English). He reads on his phone: keep answers to questions short, but give the plan in full. Use **bold** and "- " bullets only, no tables or headings.'
 ].join('\n');
@@ -97,6 +99,23 @@ const TOOLS = [
         required: ['name', 'time', 'details', 'pattern'] } },
       notes: { type: 'array', items: { type: 'string' } } },
       required: ['why', 'blocks'] }
+  },
+  {
+    name: 'save_exercise',
+    description: 'Add a new exercise to the weights plan (or update the guide and muscles of an existing one), with its how-to guide and muscles. Muscle names must come from: chest, shoulders, biceps, triceps, forearms, core, traps, upper back, lower back, glutes, quads, hamstrings, calves.',
+    input_schema: { type: 'object', properties: {
+      name: { type: 'string', description: 'Short exercise name, e.g. Glute bridge' },
+      details: { type: 'string', description: 'One short line shown under the name, e.g. "2 dumbbells, one per hand" or "Core · bodyweight"' },
+      dumbbells: { type: 'number', description: '0 (bodyweight), 1 or 2' },
+      sets: { type: 'string', description: 'e.g. 2x10, 2x8 per side, 2x20-30 sec' },
+      start_kg: { type: 'number', description: 'kg per dumbbell from the allowed list; 0 for bodyweight' },
+      main_muscles: { type: 'array', items: { type: 'string' } },
+      also_muscles: { type: 'array', items: { type: 'string' } },
+      feel: { type: 'string', description: 'Where he should feel it' },
+      steps: { type: 'array', items: { type: 'string' }, description: '4-6 short how-to steps' },
+      tips: { type: 'array', items: { type: 'string' } },
+      video: { type: 'string', description: 'Optional YouTube link; leave out if unsure' } },
+      required: ['name', 'details', 'dumbbells', 'sets', 'start_kg', 'main_muscles', 'feel', 'steps'] }
   }
 ];
 
@@ -113,7 +132,51 @@ function lastWeightsDate_(ss) {
   return v.length ? v[v.length - 1] : '';
 }
 
+/** How-to guides and muscles per exercise live in the "Exercise info" tab, so the coach can add them. */
+const INFO_HEAD = ['Exercise', 'Main muscles', 'Also muscles', 'Where you feel it', 'Steps (one per line)', 'Tips (one per line)', 'Video'];
+const MUSCLES = ['chest', 'shoulders', 'biceps', 'triceps', 'forearms', 'core', 'traps', 'upper back', 'lower back', 'glutes', 'quads', 'hamstrings', 'calves'];
+function infoSheet_(ss) {
+  let sh = ss.getSheetByName('Exercise info');
+  if (!sh) { sh = ss.insertSheet('Exercise info'); sh.getRange(1, 1, 1, INFO_HEAD.length).setValues([INFO_HEAD]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+function readInfo_(ss) {
+  const sh = ss.getSheetByName('Exercise info');
+  if (!sh) return [];
+  return sh.getDataRange().getValues().slice(1).filter(r => String(r[0]).trim()).map(r => ({
+    name: String(r[0]).trim(), main: String(r[1]), also: String(r[2]), feel: String(r[3]),
+    steps: String(r[4]).split('\n').map(x => x.trim()).filter(Boolean), tips: String(r[5]).split('\n').map(x => x.trim()).filter(Boolean), video: String(r[6]).trim() }));
+}
+function muscles_(l) {
+  return (l || []).map(m => String(m).trim().toLowerCase()).filter(m => MUSCLES.indexOf(m) >= 0);
+}
+function saveExercise_(ss, e) {
+  const name = String(e.name || '').trim().slice(0, 40);
+  if (!name) throw new Error('Name missing');
+  const main = muscles_(e.main_muscles), also = muscles_(e.also_muscles).filter(m => main.indexOf(m) < 0);
+  if (!main.length) throw new Error('Give at least one main muscle from: ' + MUSCLES.join(', '));
+  const steps = (e.steps || []).map(x => String(x).trim().slice(0, 300)).filter(Boolean).slice(0, 8);
+  if (steps.length < 2) throw new Error('Give the how-to steps');
+  const n = Math.max(0, Math.min(2, Math.round(Number(e.dumbbells) || 0))), kg = n ? Number(e.start_kg) : 0;
+  if (n && allowed_(n).indexOf(kg) < 0) throw new Error(kg + ' kg is not possible with these plates. Allowed: ' + allowed_(n).join(', '));
+  const sets = String(e.sets || '2x10').replace('×', 'x').slice(0, 30);
+  const video = /^https:\/\/www\.youtube\.com\//.test(e.video || '') ? e.video : '';
+  const plan = ss.getSheetByName('Weights plan'), pv = plan.getDataRange().getValues();
+  const same = (r) => String(r[0]).trim().toLowerCase() === name.toLowerCase();
+  let added = false;
+  if (pv.findIndex((r, j) => j > 0 && same(r)) < 0) {
+    plan.appendRow([name, String(e.details || '').slice(0, 100), String(n), sets, kg, n ? '' : 0, '', 'yes']);
+    added = true;
+  }
+  const info = infoSheet_(ss), iv = info.getDataRange().getValues();
+  const row = [name, main.join(', '), also.join(', '), String(e.feel || '').slice(0, 300), steps.join('\n'), (e.tips || []).map(x => String(x).trim().slice(0, 300)).filter(Boolean).slice(0, 4).join('\n'), video];
+  const i = iv.findIndex((r, j) => j > 0 && same(r));
+  if (i > 0) info.getRange(i + 1, 1, 1, row.length).setValues([row]); else info.appendRow(row);
+  return (added ? 'Added ' : 'Updated guide for ') + name + (added ? ' (' + sets + (n ? ', ' + kg + ' kg' : ', bodyweight') + ')' : '') + ' with guide and muscles';
+}
+
 function applyTool_(ss, name, input) {
+  if (name === 'save_exercise') return saveExercise_(ss, input);
   if (name === 'set_next_weights') {
     const sh = ss.getSheetByName('Weights plan'), v = sh.getDataRange().getValues(), after = lastWeightsDate_(ss), done = [];
     (input.exercises || []).forEach(e => {
@@ -162,6 +225,7 @@ function doPost(e) {
   try { req = JSON.parse(e.postData.contents); } catch (x) { return out_({ ok: false, error: 'bad request' }); }
   if (!req.key || req.key !== P.getProperty('ACCESS_CODE')) return out_({ ok: false, error: 'unauthorized' });
   if (req.ping) return out_({ ok: true, usage: usage_() });
+  if (req.info) return out_({ ok: true, info: readInfo_(SpreadsheetApp.openById(P.getProperty('SHEET_ID'))) });
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(30000)) return out_({ ok: false, error: 'busy' });
   try {

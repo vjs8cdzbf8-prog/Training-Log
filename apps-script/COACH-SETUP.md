@@ -53,3 +53,10 @@ Add a tab called **Coach** to your training sheet. Every line in column A is an 
 
 After changing `coach.gs`, use **Deploy → Manage deployments → Edit → Version: New version**
 so the same URL keeps working.
+
+## New exercises
+
+Ask the coach for a new exercise and it adds it to the **Weights plan** tab, with its
+how-to guide and muscles in the **Exercise info** tab (created automatically). The app
+reads that tab through the coach script, so the Guide button and the body figure work
+for new exercises too.
