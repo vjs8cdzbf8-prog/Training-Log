@@ -5,7 +5,9 @@ const Muscles=(()=>{
     row:{main:["upperback"],also:["biceps","shoulders","forearms"]},
     floor:{main:["chest","triceps"],also:["shoulders"]},
     rdl:{main:["hamstrings","glutes"],also:["lowerback","forearms"]},
-    ohp:{main:["shoulders"],also:["triceps","traps"]}};
+    ohp:{main:["shoulders"],also:["triceps","traps"]},
+    plank:{main:["core"],also:["shoulders","glutes","quads"]},
+    deadbug:{main:["core"],also:["quads"]}};
   const SWIM={main:["upperback","shoulders"],also:["chest","triceps","core","glutes","quads","hamstrings"]};
   const BODY=["M50 25L57 29Q74 33 76 44L72 70Q69 85 70 98L72 108L50 112Z","M72 35Q84 38 85 50L88 76Q89 92 91 108L84 111Q79 92 76 76L71 50Z","M51 106L72 104Q77 128 72 152Q74 172 67 197L58 197Q58 170 56 154Q51 130 51 106Z"];
   const ARM={shoulders:"M67 34Q80 35 83 50Q76 53 72 47Q72 39 67 34Z",forearms:"M78 78Q84 75 87 80Q89 92 89 104L84 106Q80 92 78 78Z"};

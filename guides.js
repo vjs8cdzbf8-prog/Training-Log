@@ -64,5 +64,31 @@ window.Guides={
     ],
     tips:["Keep your ribs down: don't lean back to get the weight up.","If the last reps feel tough, that's the right weight."],
     video:"https://www.youtube.com/shorts/-3_1O5emzrA"
+  },
+  plank:{
+    feel:"Your whole stomach area (core), with your shoulders and glutes holding you steady.",
+    steps:[
+      "Lie face down, then come up onto your forearms with your elbows right under your shoulders.",
+      "Step your feet back so you rest on your forearms and toes, feet about hip-width apart.",
+      "Make one straight line from your head to your heels: no sagging hips, no bum in the air.",
+      "Tighten your stomach as if bracing for a light punch, and squeeze your glutes.",
+      "Look at the floor just in front of your hands and keep breathing calmly.",
+      "Hold for 20 to 30 seconds, then lower your knees to the floor and rest."
+    ],
+    tips:["Too hard? Do it from your knees instead of your toes.","Stop as soon as your hips start to sag or your lower back hurts."],
+    video:"https://www.youtube.com/results?search_query=forearm+plank+proper+form"
+  },
+  deadbug:{
+    feel:"Deep in your stomach (core). Your lower back should stay pressed to the floor and not feel strained.",
+    steps:[
+      "Lie on your back with your arms pointing straight up at the ceiling.",
+      "Lift your legs so your knees are bent at 90°, right above your hips (a 'tabletop').",
+      "Press your lower back gently into the floor and keep it there the whole time.",
+      "Slowly stretch your right arm back over your head and your left leg out straight, just above the floor.",
+      "Breathe out as you stretch, then bring them back to the start.",
+      "Repeat with the left arm and right leg. That's 2 reps; do 8 per side."
+    ],
+    tips:["Slow is better: it's harder and more useful.","If your back lifts off the floor, don't stretch your leg out as far."],
+    video:"https://www.youtube.com/results?search_query=dead+bug+exercise+proper+form"
   }
 };

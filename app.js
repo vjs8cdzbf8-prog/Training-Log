@@ -352,7 +352,9 @@ window.TrainingApp={sync:()=>store.sync()};
 store.on(v=>{
   sessions=v.sessions;swimPlan=v.swimPlan;
   planned=v.planned.filter(p=>!sessions.some(s=>s.date===p.date&&s.type===p.type));
-  EX=v.exercises.filter(e=>/^[a-z0-9_]+$/.test(e.key)).map(e=>[e.key,e.name,e.detail,Math.min(2,Math.max(0,Number(e.n)||0)),e.sets,e.active,e.next,e.after,Muscles.of(e.key,e.muscles)]);
+  const G=window.Guides||{},alias=e=>String(e.name||"").toLowerCase().replace(/[^a-z]/g,""),mus=e=>{const m=Muscles.of(e.key,e.muscles);return m.main.length||m.also.length?m:Muscles.of(alias(e),e.muscles)};
+  v.exercises.forEach(e=>{if(!G[e.key]&&G[alias(e)])G[e.key]=G[alias(e)]});
+  EX=v.exercises.filter(e=>/^[a-z0-9_]+$/.test(e.key)).map(e=>[e.key,e.name,e.detail,Math.min(2,Math.max(0,Number(e.n)||0)),e.sets,e.active,e.next,e.after,mus(e)]);
   START=Object.fromEntries(v.exercises.map(e=>[e.key,e.start]));
   LANES=v.lanes||{};$("lPlace").textContent=(v.laneInfo||{}).place||"";$("lSource").textContent=(v.laneInfo||{}).source||"";
   W0=mondayOf(sessions.length?pd(sessions.map(s=>s.date).sort()[0]):today());REV0=wkAdd(W0,15);
