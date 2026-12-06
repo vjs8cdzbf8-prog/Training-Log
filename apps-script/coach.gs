@@ -53,11 +53,27 @@ function table_(ss, name, rows) {
   return '## ' + name + '\n' + [v[0]].concat(body).map(r => r.map(fmt_).join(' | ')).join('\n');
 }
 
+/** Muscles of the original exercises (the app's built-in list); newer ones come from the Exercise info tab. */
+const BUILTIN_MUSCLES = {
+  'goblet squat': ['quads, glutes', 'hamstrings, core'], 'one-arm row': ['upper back', 'biceps, shoulders, forearms'],
+  'floor press': ['chest, triceps', 'shoulders'], 'romanian deadlift': ['hamstrings, glutes', 'lower back, forearms'],
+  'shoulder press': ['shoulders', 'triceps, traps'], 'plank': ['core', 'shoulders, glutes, quads'], 'dead bug': ['core', 'quads'] };
+function musclesTxt_(ss, wp) {
+  const info = {};
+  readInfo_(ss).forEach(x => { info[x.name.toLowerCase()] = [x.main, x.also]; });
+  const lines = wp.slice(1).filter(r => r[0]).map(r => {
+    const n = String(r[0]).trim(), m = info[n.toLowerCase()] || BUILTIN_MUSCLES[n.toLowerCase()];
+    return '- ' + n + (String(r[7]).toLowerCase() === 'yes' ? '' : ' (off)') + ': ' + (m ? 'main ' + (m[0] || '-') + '; also ' + (m[1] || '-') : 'muscles unknown');
+  });
+  lines.push('- Swimming: main upper back, shoulders; also chest, triceps, core, glutes, quads, hamstrings');
+  return '## Muscles per exercise\nAll groups: ' + MUSCLES.join(', ') + '\n' + lines.join('\n');
+}
+
 function readSheet_(ss) {
   const wp = ss.getSheetByName('Weights plan').getDataRange().getValues();
   const allowedTxt = wp.slice(1).filter(r => r[0]).map(r => String(r[2]) === '0' ? '- ' + r[0] + ': bodyweight, no weight' : '- ' + r[0] + ' (' + (Number(r[2]) || 1) + ' dumbbell' + (Number(r[2]) > 1 ? 's' : '') + '): ' + allowed_(Number(r[2]) || 1).join(', ') + ' kg').join('\n');
   return [table_(ss, 'Weights', 12), table_(ss, 'Swim', 12), table_(ss, 'Planned', 10), table_(ss, 'Weights plan', 20), table_(ss, 'Swim plan', 30),
-    '## Weights each dumbbell can be loaded to\n' + allowedTxt].filter(Boolean).join('\n\n');
+    '## Weights each dumbbell can be loaded to\n' + allowedTxt, musclesTxt_(ss, wp)].filter(Boolean).join('\n\n');
 }
 
 const SYSTEM = [
@@ -72,8 +88,10 @@ const SYSTEM = [
   'Explain the reasoning behind each choice in plain words: which data point led to it (a rating, how the last reps felt, heart rate, lengths, his notes) and what it is meant to achieve. If something stays the same, say why it stays.',
   'End with one or two focus points for the session and a target to beat next time.',
   'Answer questions about technique, soreness and planning plainly. You are not a doctor or physio: for sharp pain, pain that lasts, or anything that worries him, say to stop that exercise and see a doctor or physiotherapist.',
-  'Adding exercises: only when Jef asks for a new exercise. Use save_exercise, and always fill in the full how-to guide (where he should feel it, 4-6 short numbered steps, 1-3 tips) and the main and supporting muscles, so the app can show the guide and colour the body figure. Bodyweight exercises (plank, push-up, ...) get 0 dumbbells and 0 kg; never set weights for them with set_next_weights.',
-  'Only change the plan with the tools when he asks for a new plan or asks you to analyse a session. Don\'t invent data that is not in the sheet.',
+  'Act like a real coach, not only when asked. Each time you analyse a session or make a new plan, check the balance of the weights plan using the muscle list in the data: which muscle groups get main work, which only supporting work, and which none (swimming counts too). If a group is clearly undertrained, or an exercise has become too easy at the heaviest sensible weight, improve the plan yourself: add a fitting exercise with save_exercise, or swap one out with set_exercise_active. Make at most one or two such changes per session, keep the weights session around 20-25 minutes, and prefer bodyweight or dumbbell exercises he can do at home. Always say clearly what you changed and why, and that he can ask you to undo it.',
+  'Bigger changes (more sessions per week, a different split, dropping swimming) you only suggest, with your reasons; make them only after he agrees.',
+  'Adding exercises: when Jef asks, or on your own as described above. Use save_exercise, and always fill in the full how-to guide (where he should feel it, 4-6 short numbered steps, 1-3 tips) and the main and supporting muscles, so the app can show the guide and colour the body figure. Bodyweight exercises (plank, push-up, ...) get 0 dumbbells and 0 kg; never set weights for them with set_next_weights.',
+  'Only change the plan with the tools when he asks for a new plan, asks you to analyse a session, or agrees to a change you suggested. Don\'t invent data that is not in the sheet.',
   'Reply in the language Jef writes in (Dutch or English). He reads on his phone: keep answers to questions short, but give the plan in full. Use **bold** and "- " bullets only, no tables or headings.'
 ].join('\n');
 
@@ -116,6 +134,13 @@ const TOOLS = [
       tips: { type: 'array', items: { type: 'string' } },
       video: { type: 'string', description: 'Optional YouTube link; leave out if unsure' } },
       required: ['name', 'details', 'dumbbells', 'sets', 'start_kg', 'main_muscles', 'feel', 'steps'] }
+  },
+  {
+    name: 'set_exercise_active',
+    description: 'Turn an exercise in the weights plan on or off (off keeps its history and guide, it just leaves the next sessions).',
+    input_schema: { type: 'object', properties: {
+      name: { type: 'string', description: 'Exercise name exactly as in the Weights plan sheet' },
+      active: { type: 'boolean' } }, required: ['name', 'active'] }
   }
 ];
 
@@ -177,6 +202,13 @@ function saveExercise_(ss, e) {
 
 function applyTool_(ss, name, input) {
   if (name === 'save_exercise') return saveExercise_(ss, input);
+  if (name === 'set_exercise_active') {
+    const sh = ss.getSheetByName('Weights plan'), v = sh.getDataRange().getValues();
+    const i = v.findIndex((r, j) => j > 0 && String(r[0]).trim().toLowerCase() === String(input.name || '').trim().toLowerCase());
+    if (i < 1) throw new Error('Unknown exercise: ' + input.name);
+    sh.getRange(i + 1, 8).setValue(input.active ? 'yes' : 'no');
+    return (input.active ? 'Turned on ' : 'Turned off ') + v[i][0];
+  }
   if (name === 'set_next_weights') {
     const sh = ss.getSheetByName('Weights plan'), v = sh.getDataRange().getValues(), after = lastWeightsDate_(ss), done = [];
     (input.exercises || []).forEach(e => {
