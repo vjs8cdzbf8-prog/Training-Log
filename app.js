@@ -43,7 +43,7 @@ const store=(()=>{
     setTimeout(()=>{notify();sync()},0)}
   return{
     get connected(){return!!cfg},get url(){return cfg?cfg.url:""},get pending(){return queue.length},
-    on(f){listeners.push(f);f(view())},onStatus(f){status.push(f)},sync,refresh:notify,
+    on(f){listeners.push(f);f(view())},onStatus(f){status.push(f)},sync,
     async connect(url,key){const c={url,key};const r=await post(c,[]);if(!r.ok)throw new Error(r.error==="unauthorized"?"Access code refused":"The sheet reported an error");cfg=c;base={...base,...r.data};persist();notify();sync()},
     forget(){cfg=null;queue=[];base={sessions:[],planned:[],swimPlan:null,exercises:[],lanes:{},laneInfo:{}};try{localStorage.removeItem(STORE)}catch(e){}notify()},
     db:{collection:c=>({add:async data=>push({op:"set",c,id:uid(),data}),doc:id=>({update:async data=>push({op:"update",c,id,data}),delete:async()=>push({op:"delete",c,id})})})}
@@ -122,17 +122,13 @@ function drawFigure(){
 $("planBox").addEventListener("pointerover",e=>{if(e.pointerType!=="mouse")return;const x=e.target.closest(".pick"),k=x?x.dataset.k:null;if(k!==hovEx){hovEx=k;drawFigure()}});
 $("planBox").addEventListener("pointerleave",()=>{if(hovEx){hovEx=null;drawFigure()}});
 function pickEx(x){const k=x.dataset.k,kb=document.activeElement===x;selEx=selEx===k?null:k;hovEx=null;renderPlan();if(kb){const n=document.querySelector(`#planBox .pick[data-k="${k}"]`);if(n)n.focus({preventScroll:true})}}
-const openG=new Set();
-const guideBtn=(k,c,l)=>(window.Guides||{})[k]?`<button type="button" class="gbtn ${c}" data-g="${esc(k)}" aria-expanded="${openG.has(k)}">${openG.has(k)?"Hide":l}</button>`:"";
-function guidePanel(k){const g=(window.Guides||{})[k];if(!g||!openG.has(k))return"";
-  return`<div class="gpanel"><ol>${g.steps.map(t=>`<li>${esc(t)}</li>`).join("")}</ol>${g.feel?`<p><b>Where you should feel it:</b> ${esc(g.feel)}</p>`:""}${(g.tips||[]).length?`<ul>${g.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`:""}${/^https:\/\/www\.youtube\.com\//.test(g.video||"")?`<a class="gvid" href="${esc(g.video)}" target="_blank" rel="noopener noreferrer">▶ Watch a short video</a>`:""}</div>`}
-$("planBox").addEventListener("click",e=>{const g=e.target.closest(".gbtn");if(g){const k=g.dataset.g;openG.has(k)?openG.delete(k):openG.add(k);renderPlan();const n=[...document.querySelectorAll(`#planBox .gbtn[data-g="${k}"]`)].find(x=>x.offsetParent);if(n)n.focus({preventScroll:true});return}if(e.target.closest(".gpanel"))return;const x=e.target.closest(".pick");if(x)pickEx(x)});
-$("planBox").addEventListener("keydown",e=>{if(e.target.closest(".gbtn,.gpanel"))return;const x=e.target.closest(".pick");if(x&&(e.key==="Enter"||e.key===" ")){e.preventDefault();pickEx(x)}});
+$("planBox").addEventListener("click",e=>{const x=e.target.closest(".pick");if(x)pickEx(x)});
+$("planBox").addEventListener("keydown",e=>{const x=e.target.closest(".pick");if(x&&(e.key==="Enter"||e.key===" ")){e.preventDefault();pickEx(x)}});
 function renderPlan(){
   $("tw").classList.toggle("on",tab==="w");$("ts").classList.toggle("on",tab==="s");
   const b=$("planBox");
   if(tab==="w"){const n=nextWeights();
-    b.innerHTML=`<p class="mute" style="margin:0 0 6px">About 1 min rest · ${esc(n.why)}</p>`+n.ex.map(e=>{const d=EX.find(x=>x[0]===e.k);return`<div class="ex pick" data-k="${esc(e.k)}" role="button" tabindex="0" aria-pressed="${selEx===e.k}"><b>${esc(d[1])}${guideBtn(e.k,"gb-m","Guide")}</b><span class="kg"><span class="kgv">${trend(e)}${esc(e.kg)} kg</span>${since(e.k)}</span>${guideBtn(e.k,"gb-d","Guide")}<small>${esc(d[4])} · ${esc(d[2])}${d[3]?" · "+esc(plates(e.kg)):""}</small><div class="bells">${Array.from({length:d[3]},()=>bell(e.kg)).join("")}${d[3]?`<span class="cnt">×${d[3]}</span>`:""}</div>${e.note?`<span class="why">${esc(e.note)}</span>`:""}${Muscles.names(d[8])}${guidePanel(e.k)}${selEx===e.k?`<div class="inl">${Muscles.svg(d[8],"lg hot")}</div>`:""}</div>`}).join("")+`<p class="legend"><i style="background:var(--ink);height:18px"></i>2.5 kg <i style="background:var(--pool);height:14px"></i>1.25 kg <i style="background:var(--rope);height:10px"></i>0.5 kg <span class="mute">· plates shown on each end of a 1 kg bar</span></p>`;
+    b.innerHTML=`<p class="mute" style="margin:0 0 6px">About 1 min rest · ${esc(n.why)}</p>`+n.ex.map(e=>{const d=EX.find(x=>x[0]===e.k);return`<div class="ex pick" data-k="${esc(e.k)}" role="button" tabindex="0" aria-pressed="${selEx===e.k}"><b>${esc(d[1])}</b><span class="kg"><span class="kgv">${trend(e)}${esc(e.kg)} kg</span>${since(e.k)}</span><small>${esc(d[4])} · ${esc(d[2])}${d[3]?" · "+esc(plates(e.kg)):""}</small><div class="bells">${Array.from({length:d[3]},()=>bell(e.kg)).join("")}${d[3]?`<span class="cnt">×${d[3]}</span>`:""}</div>${e.note?`<span class="why">${esc(e.note)}</span>`:""}${Muscles.names(d[8])}${selEx===e.k?`<div class="inl">${Muscles.svg(d[8],"lg hot")}</div>`:""}</div>`}).join("")+`<p class="legend"><i style="background:var(--ink);height:18px"></i>2.5 kg <i style="background:var(--pool);height:14px"></i>1.25 kg <i style="background:var(--rope);height:10px"></i>0.5 kg <span class="mute">· plates shown on each end of a 1 kg bar</span></p>`;
   }else if(swimPlan&&Array.isArray(swimPlan.blocks)){
     const notes=Array.isArray(swimPlan.notes)?swimPlan.notes:[];
     b.innerHTML=`<p class="mute" style="margin:0 0 6px">${esc(swimPlan.why||"")}</p>`+swimPlan.blocks.map(k=>`<div class="ex"><b>${esc(k.name)}</b><span class="kg">${esc(k.big||"")}</span><small>${esc(k.detail||"")}</small><div class="bells">${lane(Array.isArray(k.pattern)?k.pattern:[])}</div></div>`).join("")+`<p class="legend"><i style="background:var(--pool);height:6px;width:18px"></i>length <i style="background:var(--ink);height:6px;width:18px"></i>backstroke <i style="background:var(--rope);height:10px;width:10px;border-radius:50%"></i>rest 30–60 s at the shallow end</p>`+(notes.length?`<h3 style="font-size:22px;margin:16px 0 4px">Notes</h3><ul class="plan">${notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:"");
@@ -281,7 +277,7 @@ function renderLanes(){
   $("lGrid").innerHTML=h;
 }
 $("lDays").addEventListener("click",e=>{const b=e.target.closest("[data-ld]");if(b){lSel=b.dataset.ld;renderLanes()}});
-function showView(){const v=(location.hash||"#plan").slice(1),ok=["plan","calendar","stats","lanes","settings","coach"].includes(v)?v:"plan";document.querySelectorAll(".v-coach").forEach(e=>e.hidden=ok!=="coach");document.querySelectorAll(".v-settings").forEach(e=>e.hidden=ok!=="settings");document.querySelectorAll(".v-lanes").forEach(e=>e.hidden=ok!=="lanes");if(ok==="lanes")renderLanes();
+function showView(){const v=(location.hash||"#plan").slice(1),ok=["plan","calendar","stats","lanes","settings"].includes(v)?v:"plan";document.querySelectorAll(".v-settings").forEach(e=>e.hidden=ok!=="settings");document.querySelectorAll(".v-lanes").forEach(e=>e.hidden=ok!=="lanes");if(ok==="lanes")renderLanes();
   document.querySelectorAll(".v-plan").forEach(e=>e.hidden=ok!=="plan");document.querySelectorAll(".v-calendar").forEach(e=>e.hidden=ok!=="calendar");document.querySelectorAll(".v-stats").forEach(e=>e.hidden=ok!=="stats");
   document.querySelectorAll("#views a").forEach(a=>a.classList.toggle("on",a.dataset.v===ok));if(ok==="stats")renderStats();if(ok==="calendar")renderCal()}
 window.addEventListener("hashchange",showView);
@@ -348,14 +344,10 @@ document.addEventListener("submit",async e=>{const f=e.target.closest("[data-fit
 showView();
 $("fl").addEventListener("input",()=>{$("fl").dataset.dirty="1"});
 store.onStatus(t=>{$("status").textContent=t});
-window.TrainingApp={sync:()=>store.sync(),refresh:()=>store.refresh()};
 store.on(v=>{
   sessions=v.sessions;swimPlan=v.swimPlan;
   planned=v.planned.filter(p=>!sessions.some(s=>s.date===p.date&&s.type===p.type));
-  const G=window.Guides||(window.Guides={}),alias=e=>String(e.name||"").toLowerCase().replace(/[^a-z]/g,""),info=e=>(window.ExInfo||{})[alias(e)],
-    mus=e=>{const i=info(e);if(i&&(i.main||i.also))return Muscles.of(e.key,i.main+"|"+i.also);const m=Muscles.of(e.key,e.muscles);return m.main.length||m.also.length?m:Muscles.of(alias(e),e.muscles)};
-  v.exercises.forEach(e=>{const i=info(e);if(i&&i.steps&&i.steps.length)G[e.key]={feel:i.feel,steps:i.steps,tips:i.tips||[],video:i.video};else if(!G[e.key]&&G[alias(e)])G[e.key]=G[alias(e)]});
-  EX=v.exercises.filter(e=>/^[a-z0-9_]+$/.test(e.key)).map(e=>[e.key,e.name,e.detail,Math.min(2,Math.max(0,Number(e.n)||0)),e.sets,e.active,e.next,e.after,mus(e)]);
+  EX=v.exercises.filter(e=>/^[a-z0-9_]+$/.test(e.key)).map(e=>[e.key,e.name,e.detail,Math.min(2,Math.max(0,Number(e.n)||0)),e.sets,e.active,e.next,e.after,Muscles.of(e.key,e.muscles)]);
   START=Object.fromEntries(v.exercises.map(e=>[e.key,e.start]));
   LANES=v.lanes||{};$("lPlace").textContent=(v.laneInfo||{}).place||"";$("lSource").textContent=(v.laneInfo||{}).source||"";
   W0=mondayOf(sessions.length?pd(sessions.map(s=>s.date).sort()[0]):today());REV0=wkAdd(W0,15);
@@ -369,7 +361,11 @@ $("fs").onsubmit=async e=>{e.preventDefault();const url=$("setUrl").value.trim()
   $("setState").textContent="Connecting…";
   try{await store.connect(url,key);$("setKey").value="";setBox();location.hash="#plan"}catch(x){$("setState").textContent="Couldn't connect: "+x.message}};
 $("forget").onclick=()=>{if(confirm(store.pending?"Some changes are not in the sheet yet and will be lost. Disconnect this device?":"Disconnect this device? Your sheet keeps everything.")){store.forget();setBox()}};
-if(store.connected){$("status").textContent="Loading…";store.sync()}else{$("status").textContent="Not connected";location.hash="#settings"}
+const ld=$("loader"),hideLd=()=>{if(!ld||ld.dataset.h)return;ld.dataset.h=1;const p=document.documentElement.dataset.ld!=="gym"&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&ld.querySelector(".ld-pool");
+  if(p)ld.classList.add("splash");else ld.classList.add("out");
+  setTimeout(()=>ld.remove(),p?2300:800)};
+store.onStatus(t=>{if(t!=="Syncing…")hideLd()});setTimeout(hideLd,20000);if(ld)ld.onclick=hideLd;
+if(store.connected){$("status").textContent="Loading…";store.sync()}else{$("status").textContent="Not connected";location.hash="#settings";hideLd()}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)store.sync()});
 window.addEventListener("online",()=>store.sync());
 if("serviceWorker"in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
