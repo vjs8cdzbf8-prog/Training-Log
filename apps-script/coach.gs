@@ -240,11 +240,12 @@ function applyTool_(ss, name, input) {
   throw new Error('Unknown tool ' + name);
 }
 
-function callClaude_(system, messages) {
+function callClaude_(system, messages, noTools) {
   const r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { 'x-api-key': P.getProperty('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01' },
-    payload: JSON.stringify({ model: model_(), max_tokens: 2500, system: system, messages: messages, tools: TOOLS })
+    payload: JSON.stringify(Object.assign({ model: model_(), max_tokens: 4000, system: system, messages: messages, tools: TOOLS },
+      noTools ? { tool_choice: { type: 'none' } } : {}))
   });
   const j = JSON.parse(r.getContentText() || '{}');
   if (r.getResponseCode() >= 300) throw new Error((j.error && j.error.message) || ('Claude API error ' + r.getResponseCode()));
@@ -269,13 +270,14 @@ function doPost(e) {
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return out_({ ok: false, error: 'bad request' });
     const ss = SpreadsheetApp.openById(P.getProperty('SHEET_ID'));
     const system = SYSTEM + extraInstructions_(ss) + '\n\nToday is ' + Utilities.formatDate(new Date(), tz_(), 'EEEE yyyy-MM-dd') + '.\n\n<training_data>\n' + readSheet_(ss) + '\n</training_data>';
-    let convo = msgs, texts = [], changes = [];
-    for (let i = 0; i < 4; i++) {
+    let convo = msgs, texts = [], changes = [], stops = [], needFinal = true;
+    for (let i = 0; i < 5; i++) {
       const r = callClaude_(system, convo);
+      stops.push(r.stop_reason);
       const t = (r.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
       if (t) texts.push(t);
       const uses = (r.content || []).filter(c => c.type === 'tool_use');
-      if (r.stop_reason !== 'tool_use' || !uses.length) break;
+      if (r.stop_reason !== 'tool_use' || !uses.length) { needFinal = !t; break; }
       const results = uses.map(t2 => {
         let res, err = false;
         try { res = applyTool_(ss, t2.name, t2.input); changes.push(res); } catch (x) { res = 'Error: ' + x.message; err = true; }
@@ -283,7 +285,18 @@ function doPost(e) {
       });
       convo = convo.concat([{ role: 'assistant', content: r.content }, { role: 'user', content: results }]);
     }
-    return out_({ ok: true, reply: texts.join('\n\n'), changes: changes, usage: usage_() });
+    // The model sometimes ends without writing anything (only tool calls, or an empty turn).
+    // Then ask once more, with tools switched off, so there is always a written answer.
+    if (needFinal) {
+      const r = callClaude_(system, convo, true);
+      stops.push(r.stop_reason);
+      const t = (r.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+      if (t) texts.push(t);
+    }
+    let reply = texts.join('\n\n');
+    if (!reply) reply = changes.length ? 'I updated your plan: ' + changes.join('; ') + '.'
+      : 'The coach gave no written answer (' + stops.join(', ') + '). Please try again.';
+    return out_({ ok: true, reply: reply, changes: changes, usage: usage_() });
   } catch (x) {
     return out_({ ok: false, error: String(x.message || x) });
   } finally {
