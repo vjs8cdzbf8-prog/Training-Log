@@ -70,10 +70,10 @@ const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+Stri
 const nice=s=>pd(s).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
 const short=d=>d.toLocaleDateString("en-GB",{day:"numeric",month:"short"});
 const today=()=>{const t=new Date();return new Date(t.getFullYear(),t.getMonth(),t.getDate())};
-const TIMED=new Set(["plank","deadbug"]),isT=k=>{const x=EX.find(e=>e[0]===k);return!!x&&TIMED.has(String(x[1]).toLowerCase().replace(/[^a-z]/g,""))},uo=k=>isT(k)?" s":" kg",amt=(k,v)=>v+uo(k),
-  tgt=k=>{const x=EX.find(e=>e[0]===k),m=String(x&&x[4]||"").match(/(\d+(?:\s*[–-]\s*\d+)?)\s*(?:sec|s\b)/i);return m?m[1].replace(/\s/g,"")+" s":"– s"},
-  showAmt=(k,v)=>isT(k)&&!(num(v)>0)?tgt(k):amt(k,v),
-  upK=(k,v)=>isT(k)?(v>0?v+5:v):up(v),downK=(k,v)=>isT(k)?(v>5?v-5:v):down(v);
+const BW={plank:"s",deadbug:"r"},bw=k=>{const x=EX.find(e=>e[0]===k);return x&&BW[String(x[1]).toLowerCase().replace(/[^a-z]/g,"")]||""},isT=k=>!!bw(k),isR=k=>bw(k)==="r",uo=k=>isR(k)?" reps":isT(k)?" s":" kg",amt=(k,v)=>v+uo(k),
+  tgt=k=>{const x=EX.find(e=>e[0]===k);if(isR(k)){const r=String(x&&x[4]||"").match(/x\s*(\d+)(\s*per side)?/i);return r?(r[2]?2*r[1]:r[1])+" reps":"– reps"}const m=String(x&&x[4]||"").match(/(\d+(?:\s*[–-]\s*\d+)?)\s*(?:sec|s\b)/i);return m?m[1].replace(/\s/g,"")+" s":"– s"},
+  bwOk=(k,v)=>num(v)>=(isR(k)?2:5),showAmt=(k,v)=>isT(k)&&!bwOk(k,v)?tgt(k):amt(k,v),
+  stp=k=>isR(k)?2:5,upK=(k,v)=>isT(k)?(bwOk(k,v)?v+stp(k):v):up(v),downK=(k,v)=>isT(k)?(v-stp(k)>=stp(k)?v-stp(k):v):down(v);
 const kgf=k=>String(k).replace(".",",")==String(k)?k+" kg":k+" kg";
 function toast(t){const m=$("msg");m.textContent=t;m.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display="none",2600)}
 function plates(kg){let l=Math.round((kg-1)*100)/100,o=[];const c=Math.min(2,Math.floor(l/5+1e-9));for(let i=0;i<c;i++)o.push("2.5");l-=c*5;if(l>=2.5-1e-9){o.push("1.25");l-=2.5}if(l>=1-1e-9){o.push("0.5");l-=1}return o.length?"on each end: "+o.join(" + ")+" kg":"bar only"}
@@ -84,7 +84,7 @@ function nextWeights(){
   const last=sorted().find(s=>s.type==="weights");
   if(!last)return{ex:active().map(([k])=>({k,kg:exOf(k)[6]!=null&&!exOf(k)[7]?exOf(k)[6]:START[k],up:false})),why:"Starting weights"};
   const easy=last.feel==="easy";
-  return{ex:active().map(([k])=>{const prev=sorted().find(s=>s.type==="weights"&&num(s[k])!=null),cur=prev?num(prev[k]):START[k],x=exOf(k);if(x[6]!=null&&x[7]===last.date)return{k,kg:x[6],up:x[6]>cur};if(!prev)return{k,kg:cur,up:false};const r=num((prev.ratings||{})[k]);if(r===5)return{k,kg:upK(k,cur),up:upK(k,cur)>cur,note:isT(k)?"Great last time: 5 s longer":"Great last time: one step heavier"};if(r===1)return{k,kg:downK(k,cur),up:false,note:isT(k)?"Rough last time: 5 s shorter":"Rough last time: one step lighter"};if(r)return{k,kg:cur,up:false,note:moodOf(r)[1]+(isT(k)?" last time: same time":" last time: same weight")};return{k,kg:easy?upK(k,cur):cur,up:easy}}),why:last.ratings&&Object.keys(last.ratings).length?"Based on how each exercise went":easy?"Last time felt easy, so the weights go up":"Last time you felt it at the end, so keep the same weights"};
+  return{ex:active().map(([k])=>{const prev=sorted().find(s=>s.type==="weights"&&num(s[k])!=null),cur=prev?num(prev[k]):START[k],x=exOf(k);if(x[6]!=null&&x[7]===last.date)return{k,kg:x[6],up:x[6]>cur};if(!prev)return{k,kg:cur,up:false};const r=num((prev.ratings||{})[k]);if(r===5)return{k,kg:upK(k,cur),up:upK(k,cur)>cur,note:isR(k)?"Great last time: 2 more reps":isT(k)?"Great last time: 5 s longer":"Great last time: one step heavier"};if(r===1)return{k,kg:downK(k,cur),up:false,note:isR(k)?"Rough last time: 2 fewer reps":isT(k)?"Rough last time: 5 s shorter":"Rough last time: one step lighter"};if(r)return{k,kg:cur,up:false,note:moodOf(r)[1]+(isR(k)?" last time: same reps":isT(k)?" last time: same time":" last time: same weight")};return{k,kg:easy?upK(k,cur):cur,up:easy}}),why:last.ratings&&Object.keys(last.ratings).length?"Based on how each exercise went":easy?"Last time felt easy, so the weights go up":"Last time you felt it at the end, so keep the same weights"};
 }
 function nextSwim(){
   if(swimPlan&&Array.isArray(swimPlan.lines))return{lines:swimPlan.lines,why:swimPlan.why||""};
@@ -109,11 +109,11 @@ function renderNext(){
 }
 const doneKg=k=>sorted().filter(s=>s.type==="weights"&&s[k]!=null&&num(s[k])!=null);
 function trend(e){
-  const l=doneKg(e.k);if(!l.length||isT(e.k)&&!(num(e.kg)>0))return"";
-  const d=Number(e.kg)-num(l[0][e.k]),t=d>1e-9?["up",isT(e.k)?"longer than last time":"heavier than last time","M5 19L19 5M9 5H19V15"]:d<-1e-9?["down",isT(e.k)?"shorter than last time":"lighter than last time","M5 5L19 19M19 9V19H9"]:["flat","same as last time","M3 12H21M14 5L21 12L14 19"];
+  const l=doneKg(e.k);if(!l.length||isT(e.k)&&(!bwOk(e.k,e.kg)||!bwOk(e.k,l[0][e.k])))return"";
+  const d=Number(e.kg)-num(l[0][e.k]),t=d>1e-9?["up",isR(e.k)?"more than last time":isT(e.k)?"longer than last time":"heavier than last time","M5 19L19 5M9 5H19V15"]:d<-1e-9?["down",isR(e.k)?"fewer than last time":isT(e.k)?"shorter than last time":"lighter than last time","M5 5L19 19M19 9V19H9"]:["flat","same as last time","M3 12H21M14 5L21 12L14 19"];
   return`<svg class="tr ${t[0]}" viewBox="0 0 24 24" role="img" aria-label="${t[1]}"><title>${t[1]}</title><path d="${t[2]}"/></svg>`}
 function since(k){
-  const l=doneKg(k);if(l.length<2)return"";
+  const l=doneKg(k).filter(x=>!isT(k)||bwOk(k,x[k]));if(l.length<2)return"";
   const f=l[l.length-1],d=Math.round((num(l[0][k])-num(f[k]))*100)/100;
   return`<span class="since">${d?(d>0?"+":"−")+Math.abs(d)+uo(k):"same"} since ${esc(short(pd(f.date)))}</span>`}
 let selEx=null,hovEx=null;
@@ -252,7 +252,7 @@ function renderStats(){
   const weeks=Math.max(1,Math.ceil((today()-W0+864e5)/6048e5));
   const tiles=[[asc.length,"sessions done"],[asc.filter(s=>String(s.date).startsWith(m)).length,"this month"],[(Math.round(asc.length/weeks*10)/10),"per week (goal 1–2)"],[metres?(metres/1000).toFixed(2).replace(/\.?0+$/,"")+" km":"0 km","swum in total"],[hr.length?Math.round(hr.reduce((a,b)=>a+b,0)/hr.length)+" bpm":"–","avg heart rate"]];
   $("tiles").innerHTML=tiles.map(([v,l])=>`<div class="tile"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
-  const wc=$("wcharts");wc.innerHTML="";EX.forEach(([k,n,,c])=>chartBox(wc,n,isT(k)?"seconds held":c>1?"kg per dumbbell":"kg",wt.filter(s=>num(s[k])!=null).map(s=>({x:s.date,y:num(s[k])})),"","var(--wt)"));
+  const wc=$("wcharts");wc.innerHTML="";EX.forEach(([k,n,,c])=>chartBox(wc,n,isR(k)?"reps, both sides":isT(k)?"seconds held":c>1?"kg per dumbbell":"kg",wt.filter(s=>num(s[k])!=null).map(s=>({x:s.date,y:num(s[k])})),"","var(--wt)"));
   const sc=$("scharts");sc.innerHTML="";
   chartBox(sc,"Lengths per swim","25 m pool",sw.filter(s=>num(s.lengths)!=null).map(s=>({x:s.date,y:num(s.lengths)})),"","var(--pool)");
   chartBox(sc,"Pace per 100 m","lower is faster",sw.filter(s=>num(s.pace100)!=null).map(s=>({x:s.date,y:num(s.pace100)})),"","var(--pool)",fmtPace);
@@ -301,7 +301,7 @@ const rateStyle=v=>{const m=moodOf(v);return m?`background-color:${m[2]};color:$
 const rateSelect=(k,name)=>`<select data-rate="${k}" aria-label="${esc(name)}: how did it go?" style="${rateStyle(formRatings[k])}"><option value="">Rate</option>${MOOD.map(([v,l])=>`<option value="${v}"${formRatings[k]===v?" selected":""}>${l}</option>`).join("")}</select>`;
 function formEx(){return editing?EX.filter(e=>e[5]||editing[e[0]]!=null):active()}
 function buildWeightInputs(force){if($("fl").dataset.dirty&&!force)return;const n=nextWeights();
-  $("lw").innerHTML=`<div class="exin exh" aria-hidden="true"><span>Exercise</span><span>kg / sec</span><span>How did it go?</span></div>`+formEx().map(([k,name,,,,,,,m])=>{const v=editing?editing[k]??"":(x=>isT(k)&&!(num(x)>0)?"":x)(n.ex.find(e=>e.k===k).kg);return`<div class="exin"><label for="w_${k}">${esc(name)}</label><input type="number" id="w_${k}" step="${isT(k)?1:0.5}" min="0" inputmode="decimal" placeholder="${isT(k)?"sec":""}" aria-label="${esc(name)} in ${isT(k)?"seconds":"kg"}" value="${esc(v)}">${rateSelect(k,name)}</div>`}).join("")}
+  $("lw").innerHTML=`<div class="exin exh" aria-hidden="true"><span>Exercise</span><span>kg / sec / reps</span><span>How did it go?</span></div>`+formEx().map(([k,name,,,,,,,m])=>{const v=editing?editing[k]??"":(x=>isT(k)&&!bwOk(k,x)?"":x)(n.ex.find(e=>e.k===k).kg);return`<div class="exin"><label for="w_${k}">${esc(name)}</label><input type="number" id="w_${k}" step="${isT(k)?1:0.5}" min="0" inputmode="decimal" placeholder="${isR(k)?"reps":isT(k)?"sec":""}" aria-label="${esc(name)} in ${isR(k)?"reps":isT(k)?"seconds":"kg"}" value="${esc(v)}">${rateSelect(k,name)}</div>`}).join("")}
 $("lw").addEventListener("change",e=>{const b=e.target.closest("[data-rate]");if(!b)return;const k=b.dataset.rate,v=Number(b.value);if(v)formRatings[k]=v;else delete formRatings[k];$("fl").dataset.dirty="1";b.style.cssText=rateStyle(v)});
 function resetForm(){editing=null;formRatings={};formMood=0;delete $("fl").dataset.dirty;$("fl").reset();$("ld").value=iso(today());$("lk").disabled=false;$("lk").onchange();drawFormMood();$("flTitle").textContent="Log a session";$("flSave").textContent="Save session";$("fl").hidden=true;$("flOpen").hidden=false;buildWeightInputs(true)}
 const kind=t=>t==="swim"?"swim":"weights";
