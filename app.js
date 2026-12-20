@@ -160,7 +160,7 @@ function renderWeeks(){
 }
 function renderPlanned(){
   const t=iso(today());const l=planned.filter(p=>p.date>=t).sort((a,b)=>(a.date+(a.time||"")).localeCompare(b.date+(b.time||"")));
-  $("planned").innerHTML=l.length?l.map(p=>`<div class="row"><span class="t">${esc(p.time||"–")}</span><span>${ico(p.type)}<br><span class="mute">${esc(nice(p.date))}</span></span><button class="sm" data-del="${esc(p.id)}">Remove</button></div>`).join(""):`<p class="empty">Nothing planned yet.</p>`;
+  $("planned").innerHTML=l.length?l.map(p=>`<div class="row"><span class="t">${esc(p.time||"–")}</span><span>${ico(p.type)}<br><span class="mute">${esc(nice(p.date))}</span></span>${p.cal?`<span class="mute">From your calendar</span>`:`<button class="sm" data-del="${esc(p.id)}">Remove</button>`}</div>`).join(""):`<p class="empty">Nothing planned yet.</p>`;
 }
 function renderLog(){
   const t=today(),mon=new Date(t.getFullYear(),t.getMonth(),t.getDate()-((t.getDay()+6)%7)-7),from=iso(mon);
