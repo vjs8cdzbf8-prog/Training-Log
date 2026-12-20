@@ -70,6 +70,10 @@ const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+Stri
 const nice=s=>pd(s).toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
 const short=d=>d.toLocaleDateString("en-GB",{day:"numeric",month:"short"});
 const today=()=>{const t=new Date();return new Date(t.getFullYear(),t.getMonth(),t.getDate())};
+const TIMED=new Set(["plank","deadbug"]),isT=k=>{const x=EX.find(e=>e[0]===k);return!!x&&TIMED.has(String(x[1]).toLowerCase().replace(/[^a-z]/g,""))},uo=k=>isT(k)?" s":" kg",amt=(k,v)=>v+uo(k),
+  tgt=k=>{const x=EX.find(e=>e[0]===k),m=String(x&&x[4]||"").match(/(\d+(?:\s*[–-]\s*\d+)?)\s*(?:sec|s\b)/i);return m?m[1].replace(/\s/g,"")+" s":"– s"},
+  showAmt=(k,v)=>isT(k)&&!(num(v)>0)?tgt(k):amt(k,v),
+  upK=(k,v)=>isT(k)?(v>0?v+5:v):up(v),downK=(k,v)=>isT(k)?(v>5?v-5:v):down(v);
 const kgf=k=>String(k).replace(".",",")==String(k)?k+" kg":k+" kg";
 function toast(t){const m=$("msg");m.textContent=t;m.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>m.style.display="none",2600)}
 function plates(kg){let l=Math.round((kg-1)*100)/100,o=[];const c=Math.min(2,Math.floor(l/5+1e-9));for(let i=0;i<c;i++)o.push("2.5");l-=c*5;if(l>=2.5-1e-9){o.push("1.25");l-=2.5}if(l>=1-1e-9){o.push("0.5");l-=1}return o.length?"on each end: "+o.join(" + ")+" kg":"bar only"}
@@ -80,7 +84,7 @@ function nextWeights(){
   const last=sorted().find(s=>s.type==="weights");
   if(!last)return{ex:active().map(([k])=>({k,kg:exOf(k)[6]!=null&&!exOf(k)[7]?exOf(k)[6]:START[k],up:false})),why:"Starting weights"};
   const easy=last.feel==="easy";
-  return{ex:active().map(([k])=>{const prev=sorted().find(s=>s.type==="weights"&&num(s[k])!=null),cur=prev?num(prev[k]):START[k],x=exOf(k);if(x[6]!=null&&x[7]===last.date)return{k,kg:x[6],up:x[6]>cur};if(!prev)return{k,kg:cur,up:false};const r=num((prev.ratings||{})[k]);if(r===5)return{k,kg:up(cur),up:up(cur)>cur,note:"Great last time: one step heavier"};if(r===1)return{k,kg:down(cur),up:false,note:"Rough last time: one step lighter"};if(r)return{k,kg:cur,up:false,note:moodOf(r)[1]+" last time: same weight"};return{k,kg:easy?up(cur):cur,up:easy}}),why:last.ratings&&Object.keys(last.ratings).length?"Based on how each exercise went":easy?"Last time felt easy, so the weights go up":"Last time you felt it at the end, so keep the same weights"};
+  return{ex:active().map(([k])=>{const prev=sorted().find(s=>s.type==="weights"&&num(s[k])!=null),cur=prev?num(prev[k]):START[k],x=exOf(k);if(x[6]!=null&&x[7]===last.date)return{k,kg:x[6],up:x[6]>cur};if(!prev)return{k,kg:cur,up:false};const r=num((prev.ratings||{})[k]);if(r===5)return{k,kg:upK(k,cur),up:upK(k,cur)>cur,note:isT(k)?"Great last time: 5 s longer":"Great last time: one step heavier"};if(r===1)return{k,kg:downK(k,cur),up:false,note:isT(k)?"Rough last time: 5 s shorter":"Rough last time: one step lighter"};if(r)return{k,kg:cur,up:false,note:moodOf(r)[1]+(isT(k)?" last time: same time":" last time: same weight")};return{k,kg:easy?upK(k,cur):cur,up:easy}}),why:last.ratings&&Object.keys(last.ratings).length?"Based on how each exercise went":easy?"Last time felt easy, so the weights go up":"Last time you felt it at the end, so keep the same weights"};
 }
 function nextSwim(){
   if(swimPlan&&Array.isArray(swimPlan.lines))return{lines:swimPlan.lines,why:swimPlan.why||""};
@@ -105,13 +109,13 @@ function renderNext(){
 }
 const doneKg=k=>sorted().filter(s=>s.type==="weights"&&s[k]!=null&&num(s[k])!=null);
 function trend(e){
-  const l=doneKg(e.k);if(!l.length)return"";
-  const d=Number(e.kg)-num(l[0][e.k]),t=d>1e-9?["up","heavier than last time","M5 19L19 5M9 5H19V15"]:d<-1e-9?["down","lighter than last time","M5 5L19 19M19 9V19H9"]:["flat","same as last time","M3 12H21M14 5L21 12L14 19"];
+  const l=doneKg(e.k);if(!l.length||isT(e.k)&&!(num(e.kg)>0))return"";
+  const d=Number(e.kg)-num(l[0][e.k]),t=d>1e-9?["up",isT(e.k)?"longer than last time":"heavier than last time","M5 19L19 5M9 5H19V15"]:d<-1e-9?["down",isT(e.k)?"shorter than last time":"lighter than last time","M5 5L19 19M19 9V19H9"]:["flat","same as last time","M3 12H21M14 5L21 12L14 19"];
   return`<svg class="tr ${t[0]}" viewBox="0 0 24 24" role="img" aria-label="${t[1]}"><title>${t[1]}</title><path d="${t[2]}"/></svg>`}
 function since(k){
   const l=doneKg(k);if(l.length<2)return"";
   const f=l[l.length-1],d=Math.round((num(l[0][k])-num(f[k]))*100)/100;
-  return`<span class="since">${d?(d>0?"+":"−")+Math.abs(d)+" kg":"same"} since ${esc(short(pd(f.date)))}</span>`}
+  return`<span class="since">${d?(d>0?"+":"−")+Math.abs(d)+uo(k):"same"} since ${esc(short(pd(f.date)))}</span>`}
 let selEx=null,hovEx=null;
 function drawFigure(){
   let f=$("figure");if(!f){f=document.createElement("div");f.id="figure";$("next").appendChild(f)}
@@ -132,7 +136,7 @@ function renderPlan(){
   $("tw").classList.toggle("on",tab==="w");$("ts").classList.toggle("on",tab==="s");
   const b=$("planBox");
   if(tab==="w"){const n=nextWeights();
-    b.innerHTML=`<p class="mute" style="margin:0 0 6px">About 1 min rest · ${esc(n.why)}</p>`+n.ex.map(e=>{const d=EX.find(x=>x[0]===e.k);return`<div class="ex pick" data-k="${esc(e.k)}" role="button" tabindex="0" aria-pressed="${selEx===e.k}"><b>${esc(d[1])}${guideBtn(e.k,"gb-m","Guide")}</b><span class="kg"><span class="kgv">${trend(e)}${esc(e.kg)} kg</span>${since(e.k)}</span>${guideBtn(e.k,"gb-d","Guide")}<small>${esc(d[4])} · ${esc(d[2])}${d[3]?" · "+esc(plates(e.kg)):""}</small><div class="bells">${Array.from({length:d[3]},()=>bell(e.kg)).join("")}${d[3]?`<span class="cnt">×${d[3]}</span>`:""}</div>${e.note?`<span class="why">${esc(e.note)}</span>`:""}${Muscles.names(d[8])}${guidePanel(e.k)}${selEx===e.k?`<div class="inl">${Muscles.svg(d[8],"lg hot")}</div>`:""}</div>`}).join("")+`<p class="legend"><i style="background:var(--ink);height:18px"></i>2.5 kg <i style="background:var(--pool);height:14px"></i>1.25 kg <i style="background:var(--rope);height:10px"></i>0.5 kg <span class="mute">· plates shown on each end of a 1 kg bar</span></p>`;
+    b.innerHTML=`<p class="mute" style="margin:0 0 6px">About 1 min rest · ${esc(n.why)}</p>`+n.ex.map(e=>{const d=EX.find(x=>x[0]===e.k);return`<div class="ex pick" data-k="${esc(e.k)}" role="button" tabindex="0" aria-pressed="${selEx===e.k}"><b>${esc(d[1])}${guideBtn(e.k,"gb-m","Guide")}</b><span class="kg"><span class="kgv">${trend(e)}${esc(showAmt(e.k,e.kg))}</span>${since(e.k)}</span>${guideBtn(e.k,"gb-d","Guide")}<small>${esc(d[4])} · ${esc(d[2])}${d[3]?" · "+esc(plates(e.kg)):""}</small><div class="bells">${Array.from({length:d[3]},()=>bell(e.kg)).join("")}${d[3]?`<span class="cnt">×${d[3]}</span>`:""}</div>${e.note?`<span class="why">${esc(e.note)}</span>`:""}${Muscles.names(d[8])}${guidePanel(e.k)}${selEx===e.k?`<div class="inl">${Muscles.svg(d[8],"lg hot")}</div>`:""}</div>`}).join("")+`<p class="legend"><i style="background:var(--ink);height:18px"></i>2.5 kg <i style="background:var(--pool);height:14px"></i>1.25 kg <i style="background:var(--rope);height:10px"></i>0.5 kg <span class="mute">· plates shown on each end of a 1 kg bar</span></p>`;
   }else if(swimPlan&&Array.isArray(swimPlan.blocks)){
     const notes=Array.isArray(swimPlan.notes)?swimPlan.notes:[];
     b.innerHTML=`<p class="mute" style="margin:0 0 6px">${esc(swimPlan.why||"")}</p>`+swimPlan.blocks.map(k=>`<div class="ex"><b>${esc(k.name)}</b><span class="kg">${esc(k.big||"")}</span><small>${esc(k.detail||"")}</small><div class="bells">${lane(Array.isArray(k.pattern)?k.pattern:[])}</div></div>`).join("")+`<p class="legend"><i style="background:var(--pool);height:6px;width:18px"></i>length <i style="background:var(--ink);height:6px;width:18px"></i>backstroke <i style="background:var(--rope);height:10px;width:10px;border-radius:50%"></i>rest 30–60 s at the shallow end</p>`+(notes.length?`<h3 style="font-size:22px;margin:16px 0 4px">Notes</h3><ul class="plan">${notes.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`:"");
@@ -179,7 +183,7 @@ const acts=s=>`<div class="acts"><button type="button" data-edit="${esc(s.id)}">
 function exDetail(s){
   if(s.type==="swim")return Muscles.block(Muscles.SWIM);
   const l=EX.filter(([k])=>num(s[k])!=null&&s[k]!=null);
-  return l.length?`<div class="logx"><div class="exlist">${l.map(e=>`<div class="exl"><b>${esc(e[1])}</b><span class="lkg">${esc(s[e[0]])} kg${e[3]>1?" ×2":""}</span>${moodTag((s.ratings||{})[e[0]])}<small>${esc(Muscles.label(e[8]))}</small></div>`).join("")}</div>${Muscles.svg(Muscles.merge(l.map(e=>e[8])),"lg")}</div>`:""}
+  return l.length?`<div class="logx"><div class="exlist">${l.map(e=>`<div class="exl"><b>${esc(e[1])}</b><span class="lkg">${esc(amt(e[0],s[e[0]]))}${e[3]>1?" ×2":""}</span>${moodTag((s.ratings||{})[e[0]])}<small>${esc(Muscles.label(e[8]))}</small></div>`).join("")}</div>${Muscles.svg(Muscles.merge(l.map(e=>e[8])),"lg")}</div>`:""}
 function sessHtml(s){const f=s.fit||{};
   const rows=s.type==="swim"?[["Lengths",s.lengths],["Distance",s.meters!=null?s.meters+" m":""],["Time",s.minutes!=null?s.minutes+" min":""],["Pace",num(s.pace100)?fmtPace(s.pace100)+" /100 m":""],["Longest without rest",s.longest!=null?s.longest+" lengths":""],["Lengths before rest",s.perRest],["Rest",s.rest]]:[["Sets",s.sets||"2 × 10"]];
   const fit=[["Time",f.min!=null&&num(f.min)!==num(s.minutes)?f.min+" min":""],["Avg heart rate",f.hr!=null?f.hr+" bpm":""],["Active energy",f.kcal!=null?f.kcal+" kcal":""]];
@@ -210,7 +214,7 @@ function renderTiles(){
   $("sessTiles").innerHTML=l.length?l.map(s=>{const f=s.fit||{},m=moodOf(s.mood),hr=num(f.hr)!=null?esc(f.hr)+" bpm":"– bpm";
     const big=(v,l)=>`<span class="bv"><b>${v}</b><small>${l}</small></span>`;
     const body=s.type==="swim"?`<span class="bvs">${big(esc(s.lengths??"–"),"lengths")}${big(esc(num(s.minutes)??num(f.min)??"–")+" min","time")}${big(hr,"avg heart rate")}${big(num(s.pace100)?fmtPace(s.pace100):"–","pace /100 m")}${big(esc(s.longest??"–"),"lengths non-stop")}</span>`
-      :EX.filter(([k])=>num(s[k])!=null).map(([k,,,c])=>rx(esc(SHORT[k]||exOf(k)[1]),`<b>${esc(s[k])} kg</b>`,c>1?"×2":"",esc(s.sets||"2×10"))).join("")+r("hr",`<b>${hr}</b>`,"hr");
+      :EX.filter(([k])=>num(s[k])!=null).map(([k,,,c])=>rx(esc(SHORT[k]||exOf(k)[1]),`<b>${esc(amt(k,s[k]))}</b>`,c>1?"×2":"",isT(k)?"":esc(s.sets||"2×10"))).join("")+r("hr",`<b>${hr}</b>`,"hr");
     return`<button class="stile" data-day="${esc(s.date)}" style="${m?`border-color:${m[4]};`:""}"><span class="sth">${ico(s.type)}<b>${esc(pd(s.date).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}))}</b>${sessTrend(s)}${moodTag(s.mood)}</span><span class="stv">${body}</span></button>`}).join(""):`<p class="empty">No ${tFilter==="all"?"sessions":tFilter==="swim"?"swims":"weights sessions"} yet.</p>`;
 }
 function renderCal(){
@@ -248,7 +252,7 @@ function renderStats(){
   const weeks=Math.max(1,Math.ceil((today()-W0+864e5)/6048e5));
   const tiles=[[asc.length,"sessions done"],[asc.filter(s=>String(s.date).startsWith(m)).length,"this month"],[(Math.round(asc.length/weeks*10)/10),"per week (goal 1–2)"],[metres?(metres/1000).toFixed(2).replace(/\.?0+$/,"")+" km":"0 km","swum in total"],[hr.length?Math.round(hr.reduce((a,b)=>a+b,0)/hr.length)+" bpm":"–","avg heart rate"]];
   $("tiles").innerHTML=tiles.map(([v,l])=>`<div class="tile"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
-  const wc=$("wcharts");wc.innerHTML="";EX.forEach(([k,n,,c])=>chartBox(wc,n,c>1?"kg per dumbbell":"kg",wt.filter(s=>num(s[k])!=null).map(s=>({x:s.date,y:num(s[k])})),"","var(--wt)"));
+  const wc=$("wcharts");wc.innerHTML="";EX.forEach(([k,n,,c])=>chartBox(wc,n,isT(k)?"seconds held":c>1?"kg per dumbbell":"kg",wt.filter(s=>num(s[k])!=null).map(s=>({x:s.date,y:num(s[k])})),"","var(--wt)"));
   const sc=$("scharts");sc.innerHTML="";
   chartBox(sc,"Lengths per swim","25 m pool",sw.filter(s=>num(s.lengths)!=null).map(s=>({x:s.date,y:num(s.lengths)})),"","var(--pool)");
   chartBox(sc,"Pace per 100 m","lower is faster",sw.filter(s=>num(s.pace100)!=null).map(s=>({x:s.date,y:num(s.pace100)})),"","var(--pool)",fmtPace);
@@ -297,7 +301,7 @@ const rateStyle=v=>{const m=moodOf(v);return m?`background-color:${m[2]};color:$
 const rateSelect=(k,name)=>`<select data-rate="${k}" aria-label="${esc(name)}: how did it go?" style="${rateStyle(formRatings[k])}"><option value="">Rate</option>${MOOD.map(([v,l])=>`<option value="${v}"${formRatings[k]===v?" selected":""}>${l}</option>`).join("")}</select>`;
 function formEx(){return editing?EX.filter(e=>e[5]||editing[e[0]]!=null):active()}
 function buildWeightInputs(force){if($("fl").dataset.dirty&&!force)return;const n=nextWeights();
-  $("lw").innerHTML=`<div class="exin exh" aria-hidden="true"><span>Exercise</span><span>kg</span><span>How did it go?</span></div>`+formEx().map(([k,name,,,,,,,m])=>{const v=editing?editing[k]??"":n.ex.find(e=>e.k===k).kg;return`<div class="exin"><label for="w_${k}">${esc(name)}</label><input type="number" id="w_${k}" step="0.5" min="0" inputmode="decimal" aria-label="${esc(name)} in kg" value="${esc(v)}">${rateSelect(k,name)}</div>`}).join("")}
+  $("lw").innerHTML=`<div class="exin exh" aria-hidden="true"><span>Exercise</span><span>kg / sec</span><span>How did it go?</span></div>`+formEx().map(([k,name,,,,,,,m])=>{const v=editing?editing[k]??"":(x=>isT(k)&&!(num(x)>0)?"":x)(n.ex.find(e=>e.k===k).kg);return`<div class="exin"><label for="w_${k}">${esc(name)}</label><input type="number" id="w_${k}" step="${isT(k)?1:0.5}" min="0" inputmode="decimal" placeholder="${isT(k)?"sec":""}" aria-label="${esc(name)} in ${isT(k)?"seconds":"kg"}" value="${esc(v)}">${rateSelect(k,name)}</div>`}).join("")}
 $("lw").addEventListener("change",e=>{const b=e.target.closest("[data-rate]");if(!b)return;const k=b.dataset.rate,v=Number(b.value);if(v)formRatings[k]=v;else delete formRatings[k];$("fl").dataset.dirty="1";b.style.cssText=rateStyle(v)});
 function resetForm(){editing=null;formRatings={};formMood=0;delete $("fl").dataset.dirty;$("fl").reset();$("ld").value=iso(today());$("lk").disabled=false;$("lk").onchange();drawFormMood();$("flTitle").textContent="Log a session";$("flSave").textContent="Save session";$("fl").hidden=true;$("flOpen").hidden=false;buildWeightInputs(true)}
 const kind=t=>t==="swim"?"swim":"weights";
