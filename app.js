@@ -99,11 +99,11 @@ function renderNext(){
   const el=$("next");
   if(up){
     const days=Math.round((pd(up.date)-today())/864e5);
-    el.innerHTML=`${ico(up.type,"lg")}<div class="when">${esc(nice(up.date))}</div><div class="big" style="font-size:30px;margin-top:4px">${esc(up.time||"")}</div><p class="mute" style="margin:8px 0 0">${days===0?"Today":days===1?"Tomorrow":"In "+days+" days"}${up.location?" · "+esc(up.location):up.type==="swim"?"":" · at home"}</p>`;
+    el.innerHTML=`${ico(up.type,"lg")}<div class="when">${esc(nice(up.date))}</div><div style="display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:4px">${up.time?`<div class="big" style="font-size:30px">${esc(up.time)}</div>`:""}<span class="kind" style="margin:0">Next session</span></div><p class="mute" style="margin:8px 0 0">${days===0?"Today":days===1?"Tomorrow":"In "+days+" days"}${up.location?" · "+esc(up.location):up.type==="swim"?"":" · at home"}</p>${up.type==="swim"?"":`<button type="button" class="pri sstart" data-start>${S?"Resume session":"Start session"}</button>`}`;
     tab=up.type==="swim"?"s":"w";
   }else{
     const n=sessions.length;
-    el.innerHTML=`<span class="kind">Next session</span><div class="when">Not planned yet</div><p class="mute" style="margin:10px 0 0">${n} session${n===1?"":"s"} done so far. Add your next one below.</p>`;
+    el.innerHTML=`<span class="kind">Next session</span><div class="when">Not planned yet</div><p class="mute" style="margin:10px 0 0">${n} session${n===1?"":"s"} done so far. Add your next one below.</p><button type="button" class="pri sstart" data-start>${S?"Resume session":"Start session"}</button>`;
   }
   renderPlan();
 }
@@ -129,7 +129,7 @@ function pickEx(x){const k=x.dataset.k,kb=document.activeElement===x;selEx=selEx
 const openG=new Set();
 const guideBtn=(k,c,l)=>(window.Guides||{})[k]?`<button type="button" class="gbtn ${c}" data-g="${esc(k)}" aria-expanded="${openG.has(k)}">${openG.has(k)?"Hide":l}</button>`:"";
 function guidePanel(k){const g=(window.Guides||{})[k];if(!g||!openG.has(k))return"";
-  return`<div class="gpanel"><ol>${g.steps.map(t=>`<li>${esc(t)}</li>`).join("")}</ol>${g.feel?`<p><b>Where you should feel it:</b> ${esc(g.feel)}</p>`:""}${(g.tips||[]).length?`<ul>${g.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`:""}${/^https:\/\/www\.youtube\.com\//.test(g.video||"")?`<a class="gvid" href="${esc(g.video)}" target="_blank" rel="noopener noreferrer">▶ Watch a short video</a>`:""}</div>`}
+  return`<div class="gpanel">${typeof Anim!=="undefined"?Anim.html(k,exOf(k)):""}<ol>${g.steps.map(t=>`<li>${esc(t)}</li>`).join("")}</ol>${g.feel?`<p><b>Where you should feel it:</b> ${esc(g.feel)}</p>`:""}${(g.tips||[]).length?`<ul>${g.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`:""}${/^https:\/\/www\.youtube\.com\//.test(g.video||"")?`<a class="gvid" href="${esc(g.video)}" target="_blank" rel="noopener noreferrer">▶ Watch a short video</a>`:""}</div>`}
 $("planBox").addEventListener("click",e=>{const g=e.target.closest(".gbtn");if(g){const k=g.dataset.g;openG.has(k)?openG.delete(k):openG.add(k);renderPlan();const n=[...document.querySelectorAll(`#planBox .gbtn[data-g="${k}"]`)].find(x=>x.offsetParent);if(n)n.focus({preventScroll:true});return}if(e.target.closest(".gpanel"))return;const x=e.target.closest(".pick");if(x)pickEx(x)});
 $("planBox").addEventListener("keydown",e=>{if(e.target.closest(".gbtn,.gpanel"))return;const x=e.target.closest(".pick");if(x&&(e.key==="Enter"||e.key===" ")){e.preventDefault();pickEx(x)}});
 function renderPlan(){
@@ -352,6 +352,100 @@ document.addEventListener("submit",async e=>{const f=e.target.closest("[data-fit
 showView();
 $("fl").addEventListener("input",()=>{$("fl").dataset.dirty="1"});
 store.onStatus(t=>{$("status").textContent=t});
+// Guided weights session: one exercise at a time, then the closing details.
+const SK="training-session-v1";let S=null,sTick=null;
+try{S=JSON.parse(localStorage.getItem(SK)||"null")}catch(e){S=null}
+const sKeep=()=>{try{S?localStorage.setItem(SK,JSON.stringify(S)):localStorage.removeItem(SK)}catch(e){}};
+const CHIP={"2.5":"background:var(--ink);color:var(--bg)","1.25":"background:var(--pool);color:#fff","0.5":"background:var(--rope);color:#fff"};
+const sKg=e=>{const kg=num(e.v);return`<span class="kgv">${e.v!==""&&kg!=null?trend({k:e.k,kg})+esc(amt(e.k,e.v)):esc(isT(e.k)?tgt(e.k):"–")}</span>${since(e.k)}`};
+const sMid=(e,x)=>{if(!x[3]||isT(e.k))return`<input id="sAmt" class="sbig" type="number" min="0" step="1" inputmode="numeric" value="${esc(e.v)}" placeholder="${esc(tgt(e.k).replace(/\D+$/,""))}" aria-label="${esc(x[1])} in ${isR(e.k)?"reps":"seconds"}"><span class="mute">${isR(e.k)?"reps":"seconds"} · <span style="white-space:nowrap">target ${esc(tgt(e.k))}</span></span>`;
+  const kg=num(e.v)||0,c={};plateList(kg).forEach(p=>c[p]=(c[p]||0)+1);
+  return`<div class="sbl">${bell(kg)}${x[3]>1?`<span class="cnt">×${x[3]}</span>`:""}</div><div class="schips"><span class="mute">Each end:</span>${Object.keys(c).length?Object.keys(c).map(p=>`<span class="schip" style="${CHIP[p]}">${c[p]>1?c[p]+"× ":""}${p} kg</span>`).join(""):`<span class="mute">bar only</span>`}</div>`};
+const sCard=(e,x)=>`<button type="button" class="sq" data-s="minus" aria-label="${isT(e.k)?"Less":"Lighter"}">−</button><div class="smid">${sMid(e,x)}</div><button type="button" class="sq" data-s="plus" aria-label="${isT(e.k)?"More":"Heavier"}">+</button>`;
+const sUpd=(e,full)=>{const k=$("sKg");if(k)k.innerHTML=sKg(e);const c=$("sCard");if(c&&full)c.innerHTML=sCard(e,exOf(e.k))};
+const SKIPS=["Pain or discomfort","No time","Too tired","Missing equipment","Other"];
+const gHtml=k=>{const g=(window.Guides||{})[k];if(!g)return"";return`${typeof Anim!=="undefined"?Anim.html(k,exOf(k)):""}<ol>${g.steps.map(t=>`<li>${esc(t)}</li>`).join("")}</ol>${g.feel?`<p><b>Where you should feel it:</b> ${esc(g.feel)}</p>`:""}${(g.tips||[]).length?`<ul>${g.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`:""}${/^https:\/\/www\.youtube\.com\//.test(g.video||"")?`<a class="gvid" href="${esc(g.video)}" target="_blank" rel="noopener noreferrer">▶ Watch a short video</a>`:""}`};
+const sEl=()=>{let o=$("sess");if(!o){o=document.createElement("div");o.id="sess";o.className="sess";o.setAttribute("role","dialog");o.setAttribute("aria-modal","true");o.setAttribute("aria-label","Workout session");o.hidden=true;document.body.appendChild(o);o.addEventListener("click",sClick);o.addEventListener("input",sInput);o.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.dataset&&e.target.dataset.mk){e.preventDefault();e.target.dispatchEvent(new MouseEvent("click",{bubbles:true}))}})}return o};
+const clock=()=>{const t=Math.max(0,Math.floor((Date.now()-S.start)/1000));return Math.floor(t/60)+":"+String(t%60).padStart(2,"0")};
+function startSession(){
+  if(!S){if(!active().length){toast("Connect your sheet first, under Settings");return}
+    const n=nextWeights();S={start:Date.now(),i:0,step:"ex",ex:n.ex.map(e=>({k:e.k,v:isT(e.k)&&!bwOk(e.k,e.kg)?"":e.kg,marks:[]})),end:{}}}
+  const o=sEl();o.hidden=false;document.body.classList.add("noscroll");sKeep();sRender();
+  clearInterval(sTick);sTick=setInterval(()=>{const c=$("sTime");if(c&&S)c.textContent=clock()},1000)}
+function sClose(){const o=$("sess");if(o){o.hidden=true;o.innerHTML=""}document.body.classList.remove("noscroll");clearInterval(sTick);renderNext()}
+function sHead(label,pct){return`<div class="sh"><span>${esc(label)}</span><span class="stime" id="sTime" aria-label="Time since start">${clock()}</span><button type="button" class="sx" data-s="menu" aria-label="Pause or stop the session">✕</button></div><div class="sseg" aria-hidden="true">${S.ex.map((e,i)=>`<i class="${e.skip?"sk":e.r?"dn":""}${S.step!=="end"&&i===S.i?" cur":""}"></i>`).join("")}</div>`}
+function sRender(){
+  const o=sEl();if(!S)return sClose();
+  if(S.step==="end")return sEnd(o);
+  const N=S.ex.length,e=S.ex[S.i],x=exOf(e.k);if(!x){S.step="end";return sRender()}
+  const last=S.i===N-1,unit=isR(e.k)?"Reps":isT(e.k)?"Seconds":x[3]>1?"Kg per dumbbell":"Kg";
+  let panel="";
+  if(S.step==="rate")panel=`<div class="sp"><h3>How did ${esc(x[1])} go?</h3><div class="moods">${moodButtons(e.r)}</div><button type="button" class="slink" data-s="back">Back to the exercise</button></div>`;
+  else if(S.step==="skip")panel=`<div class="sp"><h3>Why skip ${esc(x[1])}?</h3><p class="mute">Optional. The coach can use this later.</p><div class="chips">${SKIPS.map(r=>`<button type="button" class="chip${e.why===r?" on":""}" data-rs="${esc(r)}" aria-pressed="${e.why===r}">${esc(r)}</button>`).join("")}</div><label class="sfull">More detail<textarea id="sWhy" rows="2" placeholder="Left shoulder felt sharp on the way up">${esc(e.whyText||"")}</textarea></label><div class="srow"><button type="button" data-s="back">Back</button><button type="button" class="pri" data-s="skipok">Skip exercise</button></div></div>`;
+  else if(S.step==="menu")panel=`<div class="sp"><h3>Pause the session?</h3><p class="mute">Your progress stays on this device. Pick it up again with Resume session.</p><div class="srow"><button type="button" data-s="back">Keep going</button><button type="button" class="pri" data-s="pause">Pause</button></div><button type="button" class="slink danger" data-s="discard">Discard this session</button></div>`;
+  const mt=Muscles.markText(e.marks);
+  o.innerHTML=`<div class="in">${sHead(`Exercise ${S.i+1} of ${N}`,S.i/N*100)}
+  <div class="shd"><h2 class="sname">${esc(x[1])}</h2><span class="kg skg" id="sKg">${sKg(e)}</span></div><p class="mute smeta">${esc(x[4])} · ${esc(x[2])}</p>
+  <div class="scard" id="sCard">${sCard(e,x)}</div>
+  <div class="sfig">${Muscles.tap(x[8],e.marks)}<p class="mute">Orange is where you should feel it. Tap where you feel it most.</p><p class="smarks" id="sMarks">${mt?"You feel it: "+esc(mt):""}</p></div>
+  ${(window.Guides||{})[e.k]?`<details class="sguide"><summary>How to do it</summary><div class="gpanel">${gHtml(e.k)}</div></details>`:""}
+  </div>${panel?`<div class="smodal" data-s="back"><div class="spanel" role="dialog" aria-modal="true">${panel}</div></div>`:""}
+  ${S.step==="ex"?`<div class="sfoot">${S.i?`<button type="button" data-s="prev" aria-label="Previous exercise">‹</button>`:""}<button type="button" data-s="skip">Skip</button><button type="button" class="pri" data-s="done">${last?"Finish":"Next"}</button></div>`:""}`;
+  if(panel){const p=o.querySelector(".spanel");const f=p.querySelector("button,textarea");if(f)f.focus({preventScroll:true})}}
+function sNext(){if(S.i<S.ex.length-1){S.i++;S.step="ex"}else S.step="end";sKeep();sRender();$("sess").scrollTop=0}
+function sEnd(o){
+  const N=S.ex.length,mins=Math.max(1,Math.round((Date.now()-S.start)/6e4)),E=S.end;if(E.min==null)E.min=mins;
+  o.innerHTML=`<div class="in">${sHead("Last step",100)}<h2 class="sname">Workout done</h2>
+  <div class="ssum">${S.ex.map((e,i)=>{const x=exOf(e.k);return`<button type="button" class="sumrow" data-go="${i}"><span>${esc(x?x[1]:e.k)}</span><span>${e.skip?`<span class="mute">Skipped</span>`:`${esc(e.v===""?"–":amt(e.k,e.v))} ${moodTag(e.r)}`}</span></button>`}).join("")}</div>
+  <fieldset class="moodset"><legend>How did it go?</legend><div class="moods" id="sMood">${moodButtons(E.mood)}</div></fieldset>
+  <div class="grid">
+    <label>Last reps felt<select id="sFeel">${[["easy","Easy"],["ok","OK, felt it"],["hard","Hard"]].map(([v,l])=>`<option value="${v}"${(E.feel||"ok")===v?" selected":""}>${l}</option>`).join("")}</select></label>
+    <label>Minutes<input type="number" id="sMin" min="0" step="1" value="${esc(E.min)}"><small class="mute">Since you pressed Start</small></label>
+    <label>Avg heart rate<input type="number" id="sHr" min="0" inputmode="numeric" value="${esc(E.hr??"")}"></label>
+    <label>Active kcal<input type="number" id="sKcal" min="0" inputmode="numeric" value="${esc(E.kcal??"")}"></label>
+  </div>
+  <label class="sfull">Notes<textarea id="sNotes" rows="3">${esc(E.notes||"")}</textarea></label>
+  ${sAuto().length?`<p class="mute sauto"><b>Added to your notes:</b> ${esc(sAuto().join(". "))}</p>`:""}
+  </div><div class="sfoot"><button type="button" data-s="prevend">Back</button><button type="button" class="pri" data-s="save">Save session</button></div>`}
+function sAuto(){const out=[];
+  S.ex.forEach(e=>{const x=exOf(e.k);if(!x)return;const mt=Muscles.markText(e.marks);if(!e.skip&&mt){const exp=Muscles.label(x[8]);out.push(`Felt ${x[1]} most in: ${mt}${exp?` (meant for ${exp.split(" · ")[0].toLowerCase()})`:""}`)}});
+  S.ex.filter(e=>e.skip).forEach(e=>{const x=exOf(e.k);out.push(`Skipped ${x?x[1]:e.k}${e.why||e.whyText?": "+[e.why,e.whyText].filter(Boolean).join(", ").toLowerCase():""}`)});
+  return out}
+async function sSave(){
+  const E=S.end,d={type:"weights",date:iso(new Date(S.start)),feel:E.feel||"ok",notes:[String(E.notes||"").trim()].concat(sAuto()).filter(Boolean).join(". ")};
+  if(E.mood)d.mood=E.mood;
+  const fit={};[["min",E.min],["hr",E.hr],["kcal",E.kcal]].forEach(([a,v])=>{const n=num(v);if(v!==""&&v!=null&&n!=null)fit[a]=n});if(Object.keys(fit).length)d.fit=fit;
+  const r={};S.ex.forEach(e=>{if(e.skip)return;const v=num(e.v);if(e.v!==""&&v!=null)d[e.k]=v;if(e.r&&d[e.k]!=null)r[e.k]=e.r});if(Object.keys(r).length)d.ratings=r;
+  const st=[...new Set(active().map(e=>e[4]))];if(st.length===1)d.sets=st[0];
+  if(!S.ex.some(e=>d[e.k]!=null)){toast("Nothing to save yet: every exercise was skipped");return}
+  if(await save(()=>db.collection("sessions").add(d),"Session saved")){S=null;sKeep();sClose()}}
+function sInput(e){if(!S)return;const t=e.target,x=S.ex[S.i],E=S.end;
+  if(t.id==="sAmt"){x.v=t.value;sUpd(x,false)}else if(t.id==="sWhy")x.whyText=t.value;
+  else if(t.id==="sFeel")E.feel=t.value;else if(t.id==="sMin")E.min=t.value;else if(t.id==="sHr")E.hr=t.value;else if(t.id==="sKcal")E.kcal=t.value;else if(t.id==="sNotes")E.notes=t.value;
+  else return;sKeep()}
+function sClick(ev){if(!S)return;const t=ev.target,e=S.ex[S.i];
+  const mk=t.closest("[data-mk]");if(mk&&S.step==="ex"){const id=mk.dataset.mk,i=e.marks.indexOf(id);i<0?e.marks.push(id):e.marks.splice(i,1);sKeep();
+    mk.classList.toggle("mmark",i<0);mk.setAttribute("aria-pressed",String(i<0));const m=Muscles.markText(e.marks);$("sMarks").textContent=m?"You feel it: "+m:"";return}
+  const mo=t.closest("[data-mood]");if(mo){const v=Number(mo.dataset.mood);
+    if(S.step==="end"){S.end.mood=S.end.mood===v?0:v;sKeep();$("sMood").innerHTML=moodButtons(S.end.mood);return}
+    if(S.step==="rate"){e.r=v;e.skip=false;sKeep();mo.closest(".moods").innerHTML=moodButtons(v);setTimeout(sNext,280);return}}
+  const ch=t.closest("[data-rs]");if(ch){e.why=e.why===ch.dataset.rs?"":ch.dataset.rs;sKeep();ch.parentElement.querySelectorAll(".chip").forEach(c=>{const on=c.dataset.rs===e.why;c.classList.toggle("on",on);c.setAttribute("aria-pressed",String(on))});return}
+  const go=t.closest("[data-go]");if(go){S.i=Number(go.dataset.go);S.step="ex";sKeep();sRender();$("sess").scrollTop=0;return}
+  if(t.classList.contains("smodal")){S.step=S.step==="menu"&&S.prev==="end"?"end":"ex";sKeep();sRender();return}
+  const b=t.closest("[data-s]");if(!b||b.classList.contains("smodal"))return;const a=b.dataset.s;
+  if(a==="minus"||a==="plus"){const cur=e.v!==""&&num(e.v)!=null?num(e.v):(isT(e.k)?(parseInt(tgt(e.k))||0):0),nv=a==="plus"?(isT(e.k)?cur+stp(e.k):up(cur)):(isT(e.k)?Math.max(0,cur-stp(e.k)):down(cur));e.v=nv;const ai=$("sAmt");if(ai)ai.value=nv;sUpd(e,!ai);sKeep();return}
+  if(a==="done"){e.skip=false;S.step="rate"}
+  else if(a==="skip")S.step="skip";
+  else if(a==="skipok"){e.skip=true;e.r=0;S.step="ex";sNext();return}
+  else if(a==="back")S.step=S.step==="menu"&&S.prev==="end"?"end":"ex";
+  else if(a==="prev"){S.i=Math.max(0,S.i-1);S.step="ex"}
+  else if(a==="prevend"){S.i=S.ex.length-1;S.step="ex"}
+  else if(a==="menu"){S.prev=S.step;S.step="menu"}
+  else if(a==="pause"){S.step=S.prev==="end"?"end":"ex";sKeep();sClose();toast("Session paused");return}
+  else if(a==="discard"){if(!confirm("Discard this session? Nothing will be saved."))return;S=null;sKeep();sClose();toast("Session discarded");return}
+  else if(a==="save"){sSave();return}
+  sKeep();sRender()}
+document.addEventListener("click",e=>{if(e.target.closest("[data-start]"))startSession()});
 window.TrainingApp={sync:()=>store.sync(),refresh:()=>store.refresh()};
 store.on(v=>{
   sessions=v.sessions;swimPlan=v.swimPlan;

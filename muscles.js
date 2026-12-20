@@ -25,5 +25,10 @@ const Muscles=(()=>{
   const svg=(m,cls)=>`<svg class="body ${cls||""}" viewBox="5 0 190 200" role="img" aria-label="Front and back view. ${label(m)}">${side(FRONT,m,0)}${side(BACK,m,100)}</svg>`;
   const text=m=>`<div class="mtxt">${m.main.length?`<b>${names(m.main)}</b>`:""}${m.also.length?`<span>also ${names(m.also).toLowerCase()}</span>`:""}</div>`;
   const block=(m,cls)=>m.main.length||m.also.length?`<div class="mus">${svg(m,cls)}<div class="mtxt">${m.main.length?`<b>${names(m.main)}</b>`:""}${m.also.length?`<span>also ${names(m.also).toLowerCase()}</span>`:""}</div></div>`:"";
-  return{of,merge,label,svg,block,names:text,SWIM}
+  function tapSide(parts,m,x,marks,front){
+    const half=(sd,mir)=>BODY.map(d=>`<path class="mbase" d="${d}"/>`).join("")+Object.keys(parts).map(k=>{const id=k+":"+sd,on=marks.includes(id);return`<path class="${m.main.includes(k)?"mmain":m.also.includes(k)?"malso":"moff"}${on?" mmark":""}" d="${parts[k]}" data-mk="${id}" role="button" tabindex="0" aria-pressed="${on}" aria-label="${(sd==="L"?"Left ":"Right ")+NAMES[k].toLowerCase()}"/>`}).join("");
+    return`<g transform="translate(${x} 0)"><circle class="mbase" cx="50" cy="15" r="11"/><g>${half(front?"L":"R")}</g><g transform="translate(100 0) scale(-1 1)">${half(front?"R":"L")}</g></g>`}
+  const tap=(m,marks)=>`<svg class="body tap" viewBox="5 0 190 200"><text x="50" y="199" class="mlbl">Front</text><text x="150" y="199" class="mlbl">Back</text>${tapSide(FRONT,m,0,marks||[],true)}${tapSide(BACK,m,100,marks||[],false)}</svg>`;
+  const markText=marks=>{const by={};(marks||[]).forEach(id=>{const[k,sd]=id.split(":");if(NAMES[k])(by[k]=by[k]||new Set).add(sd)});return Object.keys(by).map(k=>(by[k].size>1?"both ":by[k].has("L")?"left ":"right ")+NAMES[k].toLowerCase()).join(", ")};
+  return{of,merge,label,svg,block,names:text,SWIM,tap,markText,NAMES,raw:{BODY,FRONT,BACK}}
 })();
