@@ -7,7 +7,7 @@ const store=(()=>{
   const uid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join("");
   function view(){
     const v={...base,sessions:base.sessions.map(s=>({...s})),planned:base.planned.slice()};
-    queue.forEach(o=>{const l=v[o.c],i=l.findIndex(x=>x.id===o.id);
+    queue.forEach(o=>{if(o.c==="settings"){v.settings={...v.settings,[o.id]:o.data.value};return}const l=v[o.c],i=l.findIndex(x=>x.id===o.id);
       if(o.op==="set"&&i<0)l.push({id:o.id,...o.data});
       if(o.op==="update"&&i>=0){const n={...l[i],...o.data,fit:{...l[i].fit,...o.data.fit}};if(o.data.notes!==undefined)n.rawNotes=o.data.notes;[n,n.fit].forEach(x=>Object.keys(x).forEach(k=>x[k]===null&&delete x[k]));if(!Object.keys(n.fit).length)delete n.fit;l[i]=n}
       if(o.op==="delete"&&i>=0)l.splice(i,1)});
@@ -46,6 +46,7 @@ const store=(()=>{
     on(f){listeners.push(f);f(view())},onStatus(f){status.push(f)},sync,refresh:notify,
     async connect(url,key){const c={url,key};const r=await post(c,[]);if(!r.ok)throw new Error(r.error==="unauthorized"?"Access code refused":"The sheet reported an error");cfg=c;base={...base,...r.data};persist();notify();sync()},
     forget(){cfg=null;queue=[];base={sessions:[],planned:[],swimPlan:null,exercises:[],lanes:{},laneInfo:{}};try{localStorage.removeItem(STORE)}catch(e){}notify()},
+    setting:(id,value)=>push({op:"set",c:"settings",id,data:{value}}),
     db:{collection:c=>({add:async data=>push({op:"set",c,id:uid(),data}),doc:id=>({update:async data=>push({op:"update",c,id,data}),delete:async()=>push({op:"delete",c,id})})})}
   }
 })();
@@ -185,7 +186,7 @@ function exDetail(s){
   const l=EX.filter(([k])=>num(s[k])!=null&&s[k]!=null);
   return l.length?`<div class="logx"><div class="exlist">${l.map(e=>`<div class="exl"><b>${esc(e[1])}</b><span class="lkg">${esc(amt(e[0],s[e[0]]))}${e[3]>1?" ×2":""}</span>${moodTag((s.ratings||{})[e[0]])}<small>${esc(Muscles.label(e[8]))}</small></div>`).join("")}</div>${Muscles.svg(Muscles.merge(l.map(e=>e[8])),"lg")}</div>`:""}
 function sessHtml(s){const f=s.fit||{};
-  const rows=s.type==="swim"?[["Lengths",s.lengths],["Distance",s.meters!=null?s.meters+" m":""],["Time",s.minutes!=null?s.minutes+" min":""],["Pace",num(s.pace100)?fmtPace(s.pace100)+" /100 m":""],["Longest without rest",s.longest!=null?s.longest+" lengths":""],["Lengths before rest",s.perRest],["Rest",s.rest]]:[["Sets",s.sets||"2 × 10"]];
+  const rows=s.type==="swim"?[["Lengths",s.lengths],["Distance",s.meters!=null?s.meters+" m":""],["Time",s.minutes!=null?s.minutes+" min":""],["Pace",num(s.pace100)?fmtPace(s.pace100)+" /100 m":""],["Longest without rest",s.longest!=null?s.longest+" lengths":""],["Lengths before rest",s.perRest],["Rest",s.rest],["Sets",s.sets]]:[["Sets",s.sets||"2 × 10"]];
   const fit=[["Time",f.min!=null&&num(f.min)!==num(s.minutes)?f.min+" min":""],["Avg heart rate",f.hr!=null?f.hr+" bpm":""],["Active energy",f.kcal!=null?f.kcal+" kcal":""]];
   return`<div class="sess">${ico(s.type)}${moodTag(s.mood)}${s.type==="swim"?"":exDetail(s)}${kv(rows.concat(fit,s.type==="swim"?[]:[["Last reps felt",FEEL[s.feel]||s.feel||""]]))}${s.notes?`<p class="note">${esc(s.notes)}</p>`:""}${s.type==="swim"?exDetail(s):""}${acts(s)}</div>`}
 function renderDay(){
@@ -446,9 +447,9 @@ function sClick(ev){if(!S)return;const t=ev.target,e=S.ex[S.i];
   else if(a==="save"){sSave();return}
   sKeep();sRender()}
 document.addEventListener("click",e=>{if(e.target.closest("[data-start]"))startSession()});
-window.TrainingApp={sync:()=>store.sync(),refresh:()=>store.refresh(),widget:()=>{try{const n=nextWeights();return{why:n.why||"",ex:n.ex.map(e=>({name:String(exOf(e.k)[1]||e.k),amt:showAmt(e.k,e.kg),up:!!e.up}))}}catch(e){return null}}};
+window.TrainingApp={sync:()=>store.sync(),refresh:()=>store.refresh(),widget:()=>{try{const n=nextWeights();return{why:n.why||"",steps:STEPS,ex:n.ex.map(e=>{const x=exOf(e.k)||[];return{k:e.k,name:String(x[1]||e.k),amt:showAmt(e.k,e.kg),up:!!e.up,kg:isT(e.k)&&!bwOk(e.k,e.kg)?null:num(e.kg),unit:isR(e.k)?"reps":isT(e.k)?"s":"kg",sets:String(x[4]||""),detail:String(x[2]||""),n:Number(x[3])||0}})}}catch(e){return null}}};
 store.on(v=>{
-  sessions=v.sessions;swimPlan=v.swimPlan;
+  sessions=v.sessions;swimPlan=v.swimPlan;{const c=$("restWC");if(c)c.checked=!!(v.settings&&v.settings.restWarmCool)}
   planned=v.planned.filter(p=>!sessions.some(s=>s.date===p.date&&s.type===p.type));
   const G=window.Guides||(window.Guides={}),alias=e=>String(e.name||"").toLowerCase().replace(/[^a-z]/g,""),info=e=>(window.ExInfo||{})[alias(e)],
     mus=e=>{const i=info(e);if(i&&(i.main||i.also))return Muscles.of(e.key,i.main+"|"+i.also);const m=Muscles.of(e.key,e.muscles);return m.main.length||m.also.length?m:Muscles.of(alias(e),e.muscles)};
@@ -466,6 +467,7 @@ $("fs").onsubmit=async e=>{e.preventDefault();const url=$("setUrl").value.trim()
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)&&!/^http:\/\/localhost:\d+\/exec$/.test(url)){$("setState").textContent="The link should start with https://script.google.com/macros/s/ and end with /exec.";return}
   $("setState").textContent="Connecting…";
   try{await store.connect(url,key);$("setKey").value="";setBox();location.hash="#plan"}catch(x){$("setState").textContent="Couldn't connect: "+x.message}};
+$("restWC").onchange=e=>{if(!store.connected){e.target.checked=!e.target.checked;toast("Connect your sheet first, under Settings");return}store.setting("restWarmCool",e.target.checked);toast("Saved. Swims are being worked out again")};
 $("forget").onclick=()=>{if(confirm(store.pending?"Some changes are not in the sheet yet and will be lost. Disconnect this device?":"Disconnect this device? Your sheet keeps everything.")){store.forget();setBox()}};
 const ld=$("loader"),hideLd=()=>{if(!ld||ld.dataset.h)return;ld.dataset.h=1;const p=document.documentElement.dataset.ld!=="gym"&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&ld.querySelector(".ld-pool");
   if(p)ld.classList.add("splash");else ld.classList.add("out");
