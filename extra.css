@@ -153,9 +153,9 @@
 /* Guided session */
 .sstart{margin-top:16px;min-height:48px;padding:0 22px;font-size:17px;border-radius:14px}
 body.noscroll{overflow:hidden}
-.sess{position:fixed;inset:0;z-index:60;background:var(--bg);color:var(--ink);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(14px + env(safe-area-inset-top)) 18px calc(110px + env(safe-area-inset-bottom))}
-.sess[hidden]{display:none}
-.sess .in{max-width:560px;margin:0 auto}
+#sess{position:fixed;inset:0;margin:0;border-top:0;z-index:60;background:var(--bg);color:var(--ink);overflow-y:auto;-webkit-overflow-scrolling:touch;padding:calc(14px + env(safe-area-inset-top)) 18px calc(110px + env(safe-area-inset-bottom))}
+#sess[hidden]{display:none}
+#sess .in{max-width:560px;margin:0 auto}
 .sh{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--mute)}
 .sh .stime{margin-left:auto;font-variant-numeric:tabular-nums}
 .sx{min-width:40px;min-height:40px;border-radius:99px;padding:0}
@@ -194,8 +194,8 @@ body.noscroll{overflow:hidden}
 .sfoot button[data-s=prev]{flex:none;width:54px}
 .ssum{margin:8px 0 18px}
 .sumrow{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:10px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;color:inherit;text-align:left;min-height:44px}
-.sess .grid{margin-top:12px}
-.sess label small{display:block;margin-top:2px}
+#sess .grid{margin-top:12px}
+#sess label small{display:block;margin-top:2px}
 .sauto{font-size:14px;margin-top:10px}
 .smodal{position:fixed;inset:0;z-index:62;background:rgba(3,12,22,.72);display:flex;align-items:center;justify-content:center;padding:18px 14px calc(18px + env(safe-area-inset-bottom))}
 .smodal .spanel{width:100%;max-width:520px;margin:0;max-height:100%;overflow-y:auto;box-shadow:0 12px 40px rgba(0,0,0,.45)}
@@ -207,8 +207,8 @@ body.noscroll{overflow:hidden}
 .smodal h3{text-align:left;font-size:20px;margin:0 0 12px;color:var(--ink)}
 .shd{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .shd .sname{flex:1;min-width:0}
-.sess .skg{grid-area:auto;align-self:flex-start;font-size:clamp(30px,7vw,40px);min-width:0;line-height:1.05;margin-top:4px}
-.sess .skg .tr{width:24px;height:24px}
+#sess .skg{grid-area:auto;align-self:flex-start;font-size:clamp(30px,7vw,40px);min-width:0;line-height:1.05;margin-top:4px}
+#sess .skg .tr{width:24px;height:24px}
 .scard{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 12px;margin:6px 0 4px}
 .scard .sq{flex:none;width:54px;height:54px;min-height:54px;padding:0;border-radius:14px;font-size:28px}
 .smid{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
