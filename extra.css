@@ -169,12 +169,12 @@ body.noscroll{overflow:hidden}
 .stepper input{width:120px;text-align:center;font:700 30px "Barlow Condensed",sans-serif;min-height:52px}
 .stepper button{min-width:52px;min-height:52px;font-size:26px;border-radius:14px;padding:0}
 .sfig{text-align:center}
-.sfig .body.tap{display:block;width:min(100%,360px);margin:10px auto 4px}
+.sfig .body.tap{display:block;width:auto;max-width:min(100%,360px);height:clamp(160px,calc(100dvh - 675px),360px);margin:8px auto 2px}
 .body.tap path[data-mk]{cursor:pointer}
 .body.tap path[data-mk]:focus{outline:none;stroke:#fff;stroke-width:1}
 .mmark{fill:#fff!important;stroke:var(--rope);stroke-width:1.6;filter:drop-shadow(0 0 4px #fff)}
 .mlbl{fill:var(--mute);font-size:7px;text-anchor:middle}
-.smarks{min-height:1.4em;font-weight:600;margin:4px 0 0}
+.smarks{min-height:1.4em;font-weight:600;margin:4px 0 0}.smarks:empty{min-height:0;margin:0}
 .sguide{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:14px 0}
 .sguide summary{cursor:pointer;font-weight:600;color:#ffb057;min-height:28px;display:flex;align-items:center}
 .sguide .gpanel{margin-top:8px}
