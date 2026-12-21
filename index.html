@@ -281,13 +281,17 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 </div></section>
 <section class="band v-settings" hidden><div class="wrap" style="max-width:640px;margin:0 auto">
   <h2>Settings</h2><p id="setState" role="status"></p>
+  <div id="gBox" hidden><button id="gLogin" class="pri" type="button" style="display:inline-flex;align-items:center;gap:10px"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.2C12.4 13.7 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.2z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.2-13.5-10l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg><span>Sign in with Google</span></button>
+  <p class="note">One sign-in connects your sheet and the coach on this device. Only your own Google account gets in.</p></div>
+  <details id="codeBox"><summary>Use a script link and access code instead</summary>
   <form id="fs" autocomplete="off"><label>Google script link<input id="setUrl" type="url" required></label><label>Access code<input id="setKey" type="password" required autocomplete="off"></label><button class="pri" type="submit">Connect</button></form>
-  <p class="note">The link and code stay on this device and are never part of the app's public code.</p>
+  <p class="note">The link and code stay on this device and are never part of the app's public code.</p></details>
   <button id="forget" style="margin-top:16px">Disconnect this device</button>
   <h2 style="margin-top:36px">Swimming</h2>
   <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:16px"><input id="restWC" type="checkbox" style="width:22px;height:22px;margin:2px 0 0;flex:none"><span>Count warm-up and cool-down in rests<br><small class="mute" style="font-size:14px">Lengths before rest, longest without rest and rest. Swims logged on the Apple Watch are worked out again when you change this.</small></span></label>
   <h2 style="margin-top:36px">Coach</h2><p id="coachSetState" role="status"></p>
-  <form id="fc" autocomplete="off"><label>Coach script link<input id="coachSet" type="url" required></label><label>Coach access code<input id="coachKey" type="password" required autocomplete="off"></label><button class="pri" type="submit">Connect coach</button></form>
+  <details id="coachCodeBox"><summary>Connect the coach with a link and access code</summary>
+  <form id="fc" autocomplete="off"><label>Coach script link<input id="coachSet" type="url" required></label><label>Coach access code<input id="coachKey" type="password" required autocomplete="off"></label><button class="pri" type="submit">Connect coach</button></form></details>
   <button id="coachForget" style="margin-top:16px">Disconnect the coach</button></div></section>
 <div class="msg" id="msg"></div>
 
@@ -296,5 +300,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 <script src="anim.js"></script>
 <script src="app.js"></script>
 <script src="coach.js"></script>
+<script src="config.js"></script>
+<script src="signin.js"></script>
 </body>
 </html>

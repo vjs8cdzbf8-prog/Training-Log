@@ -31,10 +31,10 @@ function render(){
 
 async function post(body){
   const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),120000);
-  try{const r=await fetch(cfg.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:cfg.key,...body}),signal:ctl.signal,credentials:"omit",referrerPolicy:"no-referrer"});return await r.json()}
+  try{const r=await fetch(cfg.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:cfg&&cfg.key,...body}),signal:ctl.signal,credentials:"omit",referrerPolicy:"no-referrer"});return await r.json()}
   finally{clearTimeout(t)}}
 
-const ERR={unauthorized:"The access code was refused. Check it under Settings.",limit:"This month's coach budget is used up. You can raise MONTHLY_LIMIT_USD in the coach script.",busy:"The coach is still busy with another question. Try again in a moment."};
+const ERR={unauthorized:"The coach refused this device. Sign in again under Settings.",limit:"This month's coach budget is used up. You can raise MONTHLY_LIMIT_USD in the coach script.",busy:"The coach is still busy with another question. Try again in a moment."};
 
 async function ask(text){
   text=String(text||"").trim();if(!text||busy||!cfg)return;
@@ -56,7 +56,13 @@ $("coachAnalyse").onclick=()=>ask(ANALYSE);
 $("coachNew").onclick=()=>{if(busy)return;msgs=[];keep(CHAT,msgs);render()};
 document.querySelectorAll("[data-coach]").forEach(b=>b.addEventListener("click",()=>{location.hash="#coach";if(b.dataset.coach==="analyse")setTimeout(()=>ask(ANALYSE),50)}));
 
-const setState=()=>{$("coachSet").value=cfg?cfg.url:"";$("coachSetState").textContent=cfg?"Coach connected.":"Coach not connected yet."};
+const setState=()=>{$("coachSet").value=cfg?cfg.url:"";$("coachSetState").textContent=cfg?(String(cfg.key).startsWith("s_")?"Coach connected with your Google account.":"Coach connected with an access code."):"Coach not connected yet."};
+// Sign in with Google: the same Google token also connects the coach.
+window.TrainingCoach={async login(url,token,device){const old=cfg;cfg={url,key:null};
+  try{const r=await post({ping:true,login:token,device});if(!r.ok||!r.session)throw new Error(r.error==="google"?"this Google account has no access":String(r.error||"no session"));
+    if(old&&String(old.key).startsWith("s_"))fetch(old.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:old.key,logout:true}),credentials:"omit"}).catch(()=>{});
+    cfg={url,key:r.session};usage=r.usage;keep(KEY,cfg);setState();render();loadInfo()}
+  catch(x){cfg=old;throw x}}};
 $("fc").addEventListener("submit",async e=>{e.preventDefault();
   const url=$("coachSet").value.trim(),key=$("coachKey").value.trim();
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)){$("coachSetState").textContent="The link should start with https://script.google.com/macros/s/ and end with /exec.";return}
@@ -64,7 +70,7 @@ $("fc").addEventListener("submit",async e=>{e.preventDefault();
   const old=cfg;cfg={url,key};
   try{const r=await post({ping:true});if(!r.ok)throw new Error(r.error==="unauthorized"?"access code refused":r.error);usage=r.usage;keep(KEY,cfg);$("coachKey").value="";setState();render();loadInfo()}
   catch(x){cfg=old;$("coachSetState").textContent="Couldn't connect: "+x.message}});
-$("coachForget").onclick=()=>{cfg=null;usage=null;try{localStorage.removeItem(KEY)}catch(e){}setState();render()};
+$("coachForget").onclick=()=>{if(cfg&&String(cfg.key).startsWith("s_"))post({logout:true}).catch(()=>{});cfg=null;usage=null;try{localStorage.removeItem(KEY)}catch(e){}setState();render()};
 
 async function loadInfo(){if(!cfg)return;try{const r=await post({info:true});if(r&&r.ok&&Array.isArray(r.info)){keep(INFO,r.info);setInfo(r.info);if(window.TrainingApp&&window.TrainingApp.refresh)window.TrainingApp.refresh()}}catch(e){}}
 window.addEventListener("hashchange",()=>{if(location.hash==="#coach")render()});

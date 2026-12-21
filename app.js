@@ -16,9 +16,9 @@ const store=(()=>{
   const notify=()=>listeners.forEach(f=>f(view()));
   const say=t=>status.forEach(f=>f(t));
   const waiting=()=>queue.length?` · ${queue.length} change${queue.length===1?"":"s"} waiting`:"";
-  async function post(c,ops){
+  async function post(c,ops,extra){
     const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),40000);
-    try{const r=await fetch(c.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,ops}),signal:ctl.signal,credentials:"omit",referrerPolicy:"no-referrer"});return await r.json()}finally{clearTimeout(t)}}
+    try{const r=await fetch(c.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,ops,...extra}),signal:ctl.signal,credentials:"omit",referrerPolicy:"no-referrer"});return await r.json()}finally{clearTimeout(t)}}
   async function sync(){
     if(!cfg)return;
     if(busy){again=true;return}
@@ -26,7 +26,7 @@ const store=(()=>{
     const sent=queue.slice(0,50);let text;
     try{
       const r=await post(cfg,sent);
-      if(!r.ok)text=r.error==="unauthorized"?"Access code refused: check Settings":"Google Sheet reported an error";
+      if(!r.ok)text=r.error==="unauthorized"?(String(cfg.key).startsWith("s_")?"Signed out: sign in again under Settings":"Access code refused: check Settings"):"Google Sheet reported an error";
       else{
         const done=new Set(r.results.filter(x=>x.ok).map(x=>x.opId)),bad=r.results.filter(x=>!x.ok);
         queue=queue.filter(o=>!done.has(o.opId));base={...base,...r.data};persist();
@@ -42,10 +42,12 @@ const store=(()=>{
     try{persist()}catch(e){queue.pop();throw e}
     setTimeout(()=>{notify();sync()},0)}
   return{
-    get connected(){return!!cfg},get url(){return cfg?cfg.url:""},get pending(){return queue.length},
+    get connected(){return!!cfg},get google(){return!!cfg&&String(cfg.key).startsWith("s_")},get url(){return cfg?cfg.url:""},get pending(){return queue.length},
     on(f){listeners.push(f);f(view())},onStatus(f){status.push(f)},sync,refresh:notify,
     async connect(url,key){const c={url,key};const r=await post(c,[]);if(!r.ok)throw new Error(r.error==="unauthorized"?"Access code refused":"The sheet reported an error");cfg=c;base={...base,...r.data};persist();notify();sync()},
-    forget(){cfg=null;queue=[];base={sessions:[],planned:[],swimPlan:null,exercises:[],lanes:{},laneInfo:{}};try{localStorage.removeItem(STORE)}catch(e){}notify()},
+    async login(url,token,device){const r=await post({url},[],{login:token,device});if(!r.ok)throw new Error(r.error==="google"?"this Google account has no access":"the sheet reported an error");
+      const keep=cfg&&cfg.url===url?queue:[];if(cfg)this.forget();queue=keep;cfg={url,key:r.session};base={...base,...r.data};persist();notify();sync()},
+    forget(){if(cfg&&String(cfg.key).startsWith("s_"))post(cfg,[],{logout:true}).catch(()=>{});cfg=null;queue=[];base={sessions:[],planned:[],swimPlan:null,exercises:[],lanes:{},laneInfo:{}};try{localStorage.removeItem(STORE)}catch(e){}notify()},
     setting:(id,value)=>push({op:"set",c:"settings",id,data:{value}}),
     db:{collection:c=>({add:async data=>push({op:"set",c,id:uid(),data}),doc:id=>({update:async data=>push({op:"update",c,id,data}),delete:async()=>push({op:"delete",c,id})})})}
   }
@@ -447,7 +449,7 @@ function sClick(ev){if(!S)return;const t=ev.target,e=S.ex[S.i];
   else if(a==="save"){sSave();return}
   sKeep();sRender()}
 document.addEventListener("click",e=>{if(e.target.closest("[data-start]"))startSession()});
-window.TrainingApp={sync:()=>store.sync(),refresh:()=>store.refresh(),widget:()=>{try{const n=nextWeights();return{why:n.why||"",steps:STEPS,ex:n.ex.map(e=>{const x=exOf(e.k)||[];return{k:e.k,name:String(x[1]||e.k),amt:showAmt(e.k,e.kg),up:!!e.up,kg:isT(e.k)&&!bwOk(e.k,e.kg)?null:num(e.kg),unit:isR(e.k)?"reps":isT(e.k)?"s":"kg",sets:String(x[4]||""),detail:String(x[2]||""),n:Number(x[3])||0}})}}catch(e){return null}}};
+window.TrainingApp={login:async(u,t,d)=>{await store.login(u,t,d);setBox()},sync:()=>store.sync(),refresh:()=>store.refresh(),widget:()=>{try{const n=nextWeights();return{why:n.why||"",steps:STEPS,ex:n.ex.map(e=>{const x=exOf(e.k)||[];return{k:e.k,name:String(x[1]||e.k),amt:showAmt(e.k,e.kg),up:!!e.up,kg:isT(e.k)&&!bwOk(e.k,e.kg)?null:num(e.kg),unit:isR(e.k)?"reps":isT(e.k)?"s":"kg",sets:String(x[4]||""),detail:String(x[2]||""),n:Number(x[3])||0}})}}catch(e){return null}}};
 store.on(v=>{
   sessions=v.sessions;swimPlan=v.swimPlan;{const c=$("restWC");if(c)c.checked=!!(v.settings&&v.settings.restWarmCool)}
   planned=v.planned.filter(p=>!sessions.some(s=>s.date===p.date&&s.type===p.type));
@@ -462,7 +464,7 @@ store.on(v=>{
   if(!open)renderAll();else{renderNext();renderWeeks();renderPlanned()}
   buildWeightInputs();showView();
 });
-const setBox=()=>{$("setUrl").value=store.url;$("setState").textContent=store.connected?"Connected to your Google Sheet.":"Not connected yet."};setBox();
+const setBox=()=>{$("setUrl").value=store.url;$("setState").textContent=store.google?"Signed in with Google. Your sheet is connected.":store.connected?"Connected to your Google Sheet with an access code.":"Not connected yet."};setBox();
 $("fs").onsubmit=async e=>{e.preventDefault();const url=$("setUrl").value.trim(),key=$("setKey").value.trim();
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)&&!/^http:\/\/localhost:\d+\/exec$/.test(url)){$("setState").textContent="The link should start with https://script.google.com/macros/s/ and end with /exec.";return}
   $("setState").textContent="Connecting…";
