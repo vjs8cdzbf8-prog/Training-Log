@@ -150,6 +150,7 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
 .lkey{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;margin:14px 0 0;color:var(--mute)}.lkey i{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:4px}
 @media(max-width:760px){.hero,.two{grid-template-columns:minmax(0,1fr)}}
 .lane{padding-top:calc(clamp(24px,4vw,48px) + env(safe-area-inset-top))}body{padding-bottom:env(safe-area-inset-bottom)}
+html[data-demo] #status{color:#ff9f0a;font-weight:600}html[data-demo] body{box-shadow:inset 0 4px 0 #ff9f0a}
 </style>
 <link rel="stylesheet" href="extra.css">
 <script src="loader.js"></script>
@@ -289,6 +290,8 @@ svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:v
   <button id="forget" style="margin-top:16px">Disconnect this device</button>
   <h2 style="margin-top:36px">Swimming</h2>
   <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:16px"><input id="restWC" type="checkbox" style="width:22px;height:22px;margin:2px 0 0;flex:none"><span>Count warm-up and cool-down in rests<br><small class="mute" style="font-size:14px">Lengths before rest, longest without rest and rest. Swims logged on the Apple Watch are worked out again when you change this.</small></span></label>
+  <h2 style="margin-top:36px">Demo mode</h2>
+  <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:16px"><input id="demoOn" type="checkbox" style="width:22px;height:22px;margin:2px 0 0;flex:none"><span>Try things out without touching your sheet<br><small class="mute" style="font-size:14px">You get a copy of your data on this device. Log, edit, delete or start sessions as you like: nothing is sent to your sheet. The coach is paused. Your Apple Watch follows: it shows the demo and saves there, not to your sheet or to Health. Widgets keep your real data. Turning it off throws the demo changes away.</small></span></label>
   <h2 style="margin-top:36px">Coach</h2><p id="coachSetState" role="status"></p>
   <details id="coachCodeBox"><summary>Connect the coach with a link and access code</summary>
   <form id="fc" autocomplete="off"><label>Coach script link<input id="coachSet" type="url" required></label><label>Coach access code<input id="coachKey" type="password" required autocomplete="off"></label><button class="pri" type="submit">Connect coach</button></form></details>

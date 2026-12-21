@@ -37,6 +37,7 @@ async function post(body){
 const ERR={unauthorized:"The coach refused this device. Sign in again under Settings.",limit:"This month's coach budget is used up. You can raise MONTHLY_LIMIT_USD in the coach script.",busy:"The coach is still busy with another question. Try again in a moment."};
 
 async function ask(text){
+  if(window.TrainingApp&&window.TrainingApp.demo){toast("The coach is paused in demo mode, because it changes your real plan.");return}
   text=String(text||"").trim();if(!text||busy||!cfg)return;
   msgs.push({role:"user",content:text});busy=true;keep(CHAT,msgs);render();
   try{

@@ -1,9 +1,14 @@
 (()=>{
-const STORE="training-app-v1";
+const STORE="training-app-v1",DEMO="training-demo-v1";
 const store=(()=>{
   let cfg=null,base={sessions:[],planned:[],swimPlan:null,exercises:[],lanes:{},laneInfo:{}},queue=[],busy=false,again=false,memory=false;
-  try{const s=JSON.parse(localStorage.getItem(STORE)||"null");if(s){cfg=s.cfg||null;base={...base,...s.base};queue=s.queue||[]}}catch(e){}
-  const persist=()=>{try{localStorage.setItem(STORE,JSON.stringify({cfg,base,queue}));memory=false}catch(e){memory=true;throw e}};
+  const empty=()=>({sessions:[],planned:[],swimPlan:null,exercises:[],lanes:{},laneInfo:{}});
+  let demo=false;
+  // Real data lives in STORE. In demo mode base and queue come from DEMO instead and never leave this device.
+  function loadReal(){cfg=null;base=empty();queue=[];try{const s=JSON.parse(localStorage.getItem(STORE)||"null");if(s){cfg=s.cfg||null;base={...base,...s.base};queue=s.queue||[]}}catch(e){}}
+  loadReal();
+  try{const d=JSON.parse(localStorage.getItem(DEMO)||"null");if(d){demo=true;base={...empty(),...d.base};queue=d.queue||[]}}catch(e){}
+  const persist=()=>{try{if(demo)localStorage.setItem(DEMO,JSON.stringify({base,queue}));else localStorage.setItem(STORE,JSON.stringify({cfg,base,queue}));memory=false}catch(e){memory=true;throw e}};
   const uid=()=>[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join("");
   function view(){
     const v={...base,sessions:base.sessions.map(s=>({...s})),planned:base.planned.slice()};
@@ -20,6 +25,7 @@ const store=(()=>{
     const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),40000);
     try{const r=await fetch(c.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({key:c.key,ops,...extra}),signal:ctl.signal,credentials:"omit",referrerPolicy:"no-referrer"});return await r.json()}finally{clearTimeout(t)}}
   async function sync(){
+    if(demo){notify();say("Demo mode · not saved to your sheet");return}
     if(!cfg)return;
     if(busy){again=true;return}
     busy=true;say("Syncing…");
@@ -42,12 +48,16 @@ const store=(()=>{
     try{persist()}catch(e){queue.pop();throw e}
     setTimeout(()=>{notify();sync()},0)}
   return{
-    get connected(){return!!cfg},get google(){return!!cfg&&String(cfg.key).startsWith("s_")},get url(){return cfg?cfg.url:""},get pending(){return queue.length},
+    get connected(){return!!cfg},get demo(){return demo},get current(){return view()},
+    setDemo(on){if(on===demo)return;
+      if(on){const v=view();demo=true;base=JSON.parse(JSON.stringify(v));queue=[]}
+      else{demo=false;try{localStorage.removeItem(DEMO)}catch(e){}loadReal()}
+      if(demo)persist();document.documentElement.toggleAttribute("data-demo",demo);notify();sync()},get google(){return!!cfg&&String(cfg.key).startsWith("s_")},get url(){return cfg?cfg.url:""},get pending(){return queue.length},
     on(f){listeners.push(f);f(view())},onStatus(f){status.push(f)},sync,refresh:notify,
     async connect(url,key){const c={url,key};const r=await post(c,[]);if(!r.ok)throw new Error(r.error==="unauthorized"?"Access code refused":"The sheet reported an error");cfg=c;base={...base,...r.data};persist();notify();sync()},
     async login(url,token,device){const r=await post({url},[],{login:token,device});if(!r.ok)throw new Error(r.error==="google"?"this Google account has no access":"the sheet reported an error");
       const keep=cfg&&cfg.url===url?queue:[];if(cfg)this.forget();queue=keep;cfg={url,key:r.session};base={...base,...r.data};persist();notify();sync()},
-    forget(){if(cfg&&String(cfg.key).startsWith("s_"))post(cfg,[],{logout:true}).catch(()=>{});cfg=null;queue=[];base={sessions:[],planned:[],swimPlan:null,exercises:[],lanes:{},laneInfo:{}};try{localStorage.removeItem(STORE)}catch(e){}notify()},
+    forget(){if(demo)this.setDemo(false);if(cfg&&String(cfg.key).startsWith("s_"))post(cfg,[],{logout:true}).catch(()=>{});cfg=null;queue=[];base={sessions:[],planned:[],swimPlan:null,exercises:[],lanes:{},laneInfo:{}};try{localStorage.removeItem(STORE)}catch(e){}notify()},
     setting:(id,value)=>push({op:"set",c:"settings",id,data:{value}}),
     db:{collection:c=>({add:async data=>push({op:"set",c,id:uid(),data}),doc:id=>({update:async data=>push({op:"update",c,id,data}),delete:async()=>push({op:"delete",c,id})})})}
   }
@@ -449,7 +459,11 @@ function sClick(ev){if(!S)return;const t=ev.target,e=S.ex[S.i];
   else if(a==="save"){sSave();return}
   sKeep();sRender()}
 document.addEventListener("click",e=>{if(e.target.closest("[data-start]"))startSession()});
-window.TrainingApp={login:async(u,t,d)=>{await store.login(u,t,d);setBox()},sync:()=>store.sync(),refresh:()=>store.refresh(),widget:()=>{try{const n=nextWeights();return{why:n.why||"",steps:STEPS,ex:n.ex.map(e=>{const x=exOf(e.k)||[];return{k:e.k,name:String(x[1]||e.k),amt:showAmt(e.k,e.kg),up:!!e.up,kg:isT(e.k)&&!bwOk(e.k,e.kg)?null:num(e.kg),unit:isR(e.k)?"reps":isT(e.k)?"s":"kg",sets:String(x[4]||""),detail:String(x[2]||""),n:Number(x[3])||0}})}}catch(e){return null}}};
+window.TrainingApp={get demo(){return store.demo},
+  // Demo mode on the Watch: its data, and the sessions it saves (only kept while demo mode is on).
+  demoWatch:()=>{if(!store.demo)return null;const v=store.current;return{sheet:{sessions:v.sessions||[],planned:v.planned||[],swimPlan:v.swimPlan||null,settings:v.settings||null},weights:TrainingApp.widget(true)}},
+  demoAdd:d=>{if(store.demo&&d&&typeof d==="object"&&(d.type==="weights"||d.type==="swim"))store.db.collection("sessions").add(d)},
+  login:async(u,t,d)=>{await store.login(u,t,d);setBox()},sync:()=>store.sync(),refresh:()=>store.refresh(),widget:all=>{if(store.demo&&!all)return null;try{const n=nextWeights();return{why:n.why||"",steps:STEPS,ex:n.ex.map(e=>{const x=exOf(e.k)||[];return{k:e.k,name:String(x[1]||e.k),amt:showAmt(e.k,e.kg),up:!!e.up,kg:isT(e.k)&&!bwOk(e.k,e.kg)?null:num(e.kg),unit:isR(e.k)?"reps":isT(e.k)?"s":"kg",sets:String(x[4]||""),detail:String(x[2]||""),n:Number(x[3])||0}})}}catch(e){return null}}};
 store.on(v=>{
   sessions=v.sessions;swimPlan=v.swimPlan;{const c=$("restWC");if(c)c.checked=!!(v.settings&&v.settings.restWarmCool)}
   planned=v.planned.filter(p=>!sessions.some(s=>s.date===p.date&&s.type===p.type));
@@ -469,6 +483,10 @@ $("fs").onsubmit=async e=>{e.preventDefault();const url=$("setUrl").value.trim()
   if(!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)&&!/^http:\/\/localhost:\d+\/exec$/.test(url)){$("setState").textContent="The link should start with https://script.google.com/macros/s/ and end with /exec.";return}
   $("setState").textContent="Connecting…";
   try{await store.connect(url,key);$("setKey").value="";setBox();location.hash="#plan"}catch(x){$("setState").textContent="Couldn't connect: "+x.message}};
+document.documentElement.toggleAttribute("data-demo",store.demo);$("demoOn").checked=store.demo;
+$("demoOn").onchange=e=>{if(e.target.checked&&!store.connected){e.target.checked=false;toast("Connect your sheet first, under Settings");return}
+  if(!e.target.checked&&!confirm("Leave demo mode? Everything you changed in demo mode is thrown away.")){e.target.checked=true;return}
+  store.setDemo(e.target.checked);toast(e.target.checked?"Demo mode on: changes stay on this device":"Demo mode off: back to your real data")};
 $("restWC").onchange=e=>{if(!store.connected){e.target.checked=!e.target.checked;toast("Connect your sheet first, under Settings");return}store.setting("restWarmCool",e.target.checked);toast("Saved. Swims are being worked out again")};
 $("forget").onclick=()=>{if(confirm(store.pending?"Some changes are not in the sheet yet and will be lost. Disconnect this device?":"Disconnect this device? Your sheet keeps everything.")){store.forget();setBox()}};
 const ld=$("loader"),hideLd=()=>{if(!ld||ld.dataset.h)return;ld.dataset.h=1;const p=document.documentElement.dataset.ld!=="gym"&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&ld.querySelector(".ld-pool");
