@@ -446,7 +446,7 @@ function sClick(ev){if(!S)return;const t=ev.target,e=S.ex[S.i];
   else if(a==="save"){sSave();return}
   sKeep();sRender()}
 document.addEventListener("click",e=>{if(e.target.closest("[data-start]"))startSession()});
-window.TrainingApp={sync:()=>store.sync(),refresh:()=>store.refresh()};
+window.TrainingApp={sync:()=>store.sync(),refresh:()=>store.refresh(),widget:()=>{try{const n=nextWeights();return{why:n.why||"",ex:n.ex.map(e=>({name:String(exOf(e.k)[1]||e.k),amt:showAmt(e.k,e.kg),up:!!e.up}))}}catch(e){return null}}};
 store.on(v=>{
   sessions=v.sessions;swimPlan=v.swimPlan;
   planned=v.planned.filter(p=>!sessions.some(s=>s.date===p.date&&s.type===p.type));
@@ -470,7 +470,7 @@ $("forget").onclick=()=>{if(confirm(store.pending?"Some changes are not in the s
 const ld=$("loader"),hideLd=()=>{if(!ld||ld.dataset.h)return;ld.dataset.h=1;const p=document.documentElement.dataset.ld!=="gym"&&!matchMedia("(prefers-reduced-motion: reduce)").matches&&ld.querySelector(".ld-pool");
   if(p)ld.classList.add("splash");else ld.classList.add("out");
   setTimeout(()=>ld.remove(),p?2300:800)};
-store.onStatus(t=>{if(t!=="Syncing…")hideLd()});setTimeout(hideLd,20000);if(ld)ld.onclick=hideLd;
+store.on(()=>{try{const h=window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.native;if(h)h.postMessage("changed")}catch(e){}});store.onStatus(t=>{if(t!=="Syncing…")hideLd()});setTimeout(hideLd,20000);if(ld)ld.onclick=hideLd;
 if(store.connected){$("status").textContent="Loading…";store.sync()}else{$("status").textContent="Not connected";location.hash="#settings";hideLd()}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)store.sync()});
 window.addEventListener("online",()=>store.sync());
