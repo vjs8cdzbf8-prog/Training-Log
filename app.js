@@ -400,7 +400,7 @@ function sRender(){
   o.innerHTML=`<div class="in">${sHead(`Exercise ${S.i+1} of ${N}`,S.i/N*100)}
   <div class="shd"><h2 class="sname">${esc(x[1])}</h2><span class="kg skg" id="sKg">${sKg(e)}</span></div><p class="mute smeta">${esc(x[4])} · ${esc(x[2])}</p>
   <div class="scard" id="sCard">${sCard(e,x)}</div>
-  <div class="sfig">${Muscles.tap(x[8],e.marks)}<p class="mute">Orange is where you should feel it. Tap where you feel it most.</p><p class="smarks" id="sMarks">${mt?"You feel it: "+esc(mt):""}</p></div>
+  <div class="sfig">${Muscles.tap(x[8],e.marks)}<p class="smarks" id="sMarks">${mt?"You feel it: "+esc(mt):""}</p></div>
   ${(window.Guides||{})[e.k]?`<details class="sguide"><summary>How to do it</summary><div class="gpanel">${gHtml(e.k)}</div></details>`:""}
   </div>${panel?`<div class="smodal" data-s="back"><div class="spanel" role="dialog" aria-modal="true">${panel}</div></div>`:""}
   ${S.step==="ex"?`<div class="sfoot">${S.i?`<button type="button" data-s="prev" aria-label="Previous exercise">‹</button>`:""}<button type="button" data-s="skip">Skip</button><button type="button" class="pri" data-s="done">${last?"Finish":"Next"}</button></div>`:""}`;
