@@ -368,7 +368,34 @@ store.onStatus(t=>{$("status").textContent=t});
 // Guided weights session: one exercise at a time, then the closing details.
 const SK="training-session-v1";let S=null,sTick=null;
 try{S=JSON.parse(localStorage.getItem(SK)||"null")}catch(e){S=null}
-const sKeep=()=>{try{S?localStorage.setItem(SK,JSON.stringify(S)):localStorage.removeItem(SK)}catch(e){}};
+const sKeep=()=>{try{S?localStorage.setItem(SK,JSON.stringify(S)):localStorage.removeItem(SK)}catch(e){};if(S)lvSoon()};
+// Sets from "2x10" / "2×20–30 sec"; 1 when none (the same rule as the watch).
+const nSets=k=>{const x=exOf(k),m=String(x&&x[4]||"").match(/^\s*(\d+)\s*[x×X]/);return m?Math.min(10,Math.max(1,+m[1])):1};
+// The workout runs on the iPhone and the Apple Watch at the same time: each change goes to the other (native app only).
+let lvApply=false,lvT=null;
+const lvH=()=>{try{return window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.native}catch(e){return null}};
+const LVS=["ex","rate","skip","end"];
+const lvOut=end=>({start:S.start,t:S.t,by:"phone",end:end||null,i:S.i,step:LVS.includes(S.step)?S.step:(LVS.includes(S.prev)?S.prev:"ex"),
+  ex:S.ex.map(e=>{const v=num(e.v);return{k:e.k,v:e.v!==""&&v!=null?v:null,s:e.s||0,r:e.r||0,skip:!!e.skip,why:e.why||null}}),mood:S.end.mood||0,feel:S.end.feel||"ok"});
+const lvSend=end=>{const h=lvH();if(!h||!S)return;S.t=Date.now();try{localStorage.setItem(SK,JSON.stringify(S))}catch(e){}try{h.postMessage("live:"+JSON.stringify(lvOut(end)))}catch(e){}};
+const lvSoon=()=>{if(lvApply||!lvH())return;clearTimeout(lvT);lvT=setTimeout(()=>lvSend(),250)};
+const lvEnd=end=>{clearTimeout(lvT);lvSend(end)};
+function lvIn(o){if(!o||typeof o!=="object"||!Array.isArray(o.ex)||typeof o.start!=="number"||typeof o.t!=="number")return;
+  if(o.end){if(S&&S.start===o.start){clearTimeout(lvT);S=null;sKeep();sClose();toast(o.end==="saved"?"Session saved on your Watch":"Session discarded on your Watch")}return}
+  const fresh=!S||S.start!==o.start;
+  if(Date.now()-o.t>6*36e5||(!fresh&&(S.t||0)>=o.t)||(fresh&&S&&(S.t||0)>o.t))return;
+  const old={};if(!fresh)S.ex.forEach(e=>old[e.k]=e);
+  const ex=o.ex.filter(x=>x&&exOf(x.k)).map(x=>{const e=old[x.k]||{k:x.k,marks:[]};e.v=x.v==null?"":x.v;e.s=x.s|0;e.r=x.r|0;e.skip=!!x.skip;e.why=x.why||"";return e});
+  if(!ex.length)return;
+  lvApply=true;
+  try{const was=$("sess"),shown=!!(was&&!was.hidden),prevI=S&&S.i;
+    if(fresh)S={start:o.start,i:0,step:"ex",ex:[],end:{}};
+    S.ex=ex;S.i=Math.min(Math.max(0,o.i|0),ex.length-1);
+    const st=LVS.includes(o.step)?o.step:"ex";if(S.step==="menu")S.prev=st;else S.step=st;
+    S.end.mood=o.mood|0;if(o.feel)S.end.feel=o.feel;S.t=o.t;sKeep();
+    if(fresh&&!shown)startSession();
+    else if(shown){const a=document.activeElement;if(!(a&&was.contains(a)&&/^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)))sRender();if(prevI!==S.i)was.scrollTop=0}
+  }finally{lvApply=false}}
 const CHIP={"2.5":"background:var(--ink);color:var(--bg)","1.25":"background:var(--pool);color:#fff","0.5":"background:var(--rope);color:#fff"};
 const sKg=e=>{const kg=num(e.v);return`<span class="kgv">${e.v!==""&&kg!=null?trend({k:e.k,kg})+esc(amt(e.k,e.v)):esc(isT(e.k)?tgt(e.k):"–")}</span>${since(e.k)}`};
 const sMid=(e,x)=>{if(!x[3]||isT(e.k))return`<input id="sAmt" class="sbig" type="number" min="0" step="1" inputmode="numeric" value="${esc(e.v)}" placeholder="${esc(tgt(e.k).replace(/\D+$/,""))}" aria-label="${esc(x[1])} in ${isR(e.k)?"reps":"seconds"}"><span class="mute">${isR(e.k)?"reps":"seconds"} · <span style="white-space:nowrap">target ${esc(tgt(e.k))}</span></span>`;
@@ -391,19 +418,19 @@ function sRender(){
   const o=sEl();if(!S)return sClose();
   if(S.step==="end")return sEnd(o);
   const N=S.ex.length,e=S.ex[S.i],x=exOf(e.k);if(!x){S.step="end";return sRender()}
-  const last=S.i===N-1,unit=isR(e.k)?"Reps":isT(e.k)?"Seconds":x[3]>1?"Kg per dumbbell":"Kg";
+  const ns=nSets(e.k),moreSets=(e.s||0)+1<ns,last=S.i===N-1,unit=isR(e.k)?"Reps":isT(e.k)?"Seconds":x[3]>1?"Kg per dumbbell":"Kg";
   let panel="";
   if(S.step==="rate")panel=`<div class="sp"><h3>How did ${esc(x[1])} go?</h3><div class="moods">${moodButtons(e.r)}</div><button type="button" class="slink" data-s="back">Back to the exercise</button></div>`;
   else if(S.step==="skip")panel=`<div class="sp"><h3>Why skip ${esc(x[1])}?</h3><p class="mute">Optional. The coach can use this later.</p><div class="chips">${SKIPS.map(r=>`<button type="button" class="chip${e.why===r?" on":""}" data-rs="${esc(r)}" aria-pressed="${e.why===r}">${esc(r)}</button>`).join("")}</div><label class="sfull">More detail<textarea id="sWhy" rows="2" placeholder="Left shoulder felt sharp on the way up">${esc(e.whyText||"")}</textarea></label><div class="srow"><button type="button" data-s="back">Back</button><button type="button" class="pri" data-s="skipok">Skip exercise</button></div></div>`;
   else if(S.step==="menu")panel=`<div class="sp"><h3>Pause the session?</h3><p class="mute">Your progress stays on this device. Pick it up again with Resume session.</p><div class="srow"><button type="button" data-s="back">Keep going</button><button type="button" class="pri" data-s="pause">Pause</button></div><button type="button" class="slink danger" data-s="discard">Discard this session</button></div>`;
   const mt=Muscles.markText(e.marks);
   o.innerHTML=`<div class="in">${sHead(`Exercise ${S.i+1} of ${N}`,S.i/N*100)}
-  <div class="shd"><h2 class="sname">${esc(x[1])}</h2><span class="kg skg" id="sKg">${sKg(e)}</span></div><p class="mute smeta">${esc(x[4])} · ${esc(x[2])}</p>
+  <div class="shd"><h2 class="sname">${esc(x[1])}${ns>1?`<span class="sdots" role="img" aria-label="Set ${Math.min((e.s||0)+1,ns)} of ${ns}">${Array.from({length:ns},(_,k)=>`<i class="${k<(e.s||0)?"on":k===(e.s||0)?"cur":""}"></i>`).join("")}</span>`:""}</h2><span class="kg skg" id="sKg">${sKg(e)}</span></div><p class="mute smeta">${esc(x[4])} · ${esc(x[2])}</p>
   <div class="scard" id="sCard">${sCard(e,x)}</div>
   <div class="sfig">${Muscles.tap(x[8],e.marks)}<p class="smarks" id="sMarks">${mt?"You feel it: "+esc(mt):""}</p></div>
   ${(window.Guides||{})[e.k]?`<details class="sguide"><summary>How to do it</summary><div class="gpanel">${gHtml(e.k)}</div></details>`:""}
   </div>${panel?`<div class="smodal" data-s="back"><div class="spanel" role="dialog" aria-modal="true">${panel}</div></div>`:""}
-  ${S.step==="ex"?`<div class="sfoot">${S.i?`<button type="button" data-s="prev" aria-label="Previous exercise">‹</button>`:""}<button type="button" data-s="skip">Skip</button><button type="button" class="pri" data-s="done">${last?"Finish":"Next"}</button></div>`:""}`;
+  ${S.step==="ex"?`<div class="sfoot">${S.i?`<button type="button" data-s="prev" aria-label="Previous exercise">‹</button>`:""}<button type="button" data-s="skip">Skip</button><button type="button" class="pri" data-s="done">${moreSets?"Next set":last?"Finish":"Next"}</button></div>`:""}`;
   if(panel){const p=o.querySelector(".spanel");const f=p.querySelector("button,textarea");if(f)f.focus({preventScroll:true})}}
 function sNext(){if(S.i<S.ex.length-1){S.i++;S.step="ex"}else S.step="end";sKeep();sRender();$("sess").scrollTop=0}
 function sEnd(o){
@@ -431,7 +458,7 @@ async function sSave(){
   const r={};S.ex.forEach(e=>{if(e.skip)return;const v=num(e.v);if(e.v!==""&&v!=null)d[e.k]=v;if(e.r&&d[e.k]!=null)r[e.k]=e.r});if(Object.keys(r).length)d.ratings=r;
   const st=[...new Set(active().map(e=>e[4]))];if(st.length===1)d.sets=st[0];
   if(!S.ex.some(e=>d[e.k]!=null)){toast("Nothing to save yet: every exercise was skipped");return}
-  if(await save(()=>db.collection("sessions").add(d),"Session saved")){S=null;sKeep();sClose()}}
+  if(await save(()=>db.collection("sessions").add(d),"Session saved")){lvEnd("saved");S=null;sKeep();sClose()}}
 function sInput(e){if(!S)return;const t=e.target,x=S.ex[S.i],E=S.end;
   if(t.id==="sAmt"){x.v=t.value;sUpd(x,false)}else if(t.id==="sWhy")x.whyText=t.value;
   else if(t.id==="sFeel")E.feel=t.value;else if(t.id==="sMin")E.min=t.value;else if(t.id==="sHr")E.hr=t.value;else if(t.id==="sKcal")E.kcal=t.value;else if(t.id==="sNotes")E.notes=t.value;
@@ -447,19 +474,19 @@ function sClick(ev){if(!S)return;const t=ev.target,e=S.ex[S.i];
   if(t.classList.contains("smodal")){S.step=S.step==="menu"&&S.prev==="end"?"end":"ex";sKeep();sRender();return}
   const b=t.closest("[data-s]");if(!b||b.classList.contains("smodal"))return;const a=b.dataset.s;
   if(a==="minus"||a==="plus"){const cur=e.v!==""&&num(e.v)!=null?num(e.v):(isT(e.k)?(parseInt(tgt(e.k))||0):0),nv=a==="plus"?(isT(e.k)?cur+stp(e.k):up(cur)):(isT(e.k)?Math.max(0,cur-stp(e.k)):down(cur));e.v=nv;const ai=$("sAmt");if(ai)ai.value=nv;sUpd(e,!ai);sKeep();return}
-  if(a==="done"){e.skip=false;S.step="rate"}
+  if(a==="done"){const n=nSets(e.k);if((e.s||0)+1<n){e.s=(e.s||0)+1;sKeep();sRender();return}e.s=n;e.skip=false;S.step="rate"}
   else if(a==="skip")S.step="skip";
   else if(a==="skipok"){e.skip=true;e.r=0;S.step="ex";sNext();return}
-  else if(a==="back")S.step=S.step==="menu"&&S.prev==="end"?"end":"ex";
+  else if(a==="back"){if(S.step==="rate")e.s=Math.max(0,nSets(e.k)-1);S.step=S.step==="menu"&&S.prev==="end"?"end":"ex"}
   else if(a==="prev"){S.i=Math.max(0,S.i-1);S.step="ex"}
   else if(a==="prevend"){S.i=S.ex.length-1;S.step="ex"}
   else if(a==="menu"){S.prev=S.step;S.step="menu"}
   else if(a==="pause"){S.step=S.prev==="end"?"end":"ex";sKeep();sClose();toast("Session paused");return}
-  else if(a==="discard"){if(!confirm("Discard this session? Nothing will be saved."))return;S=null;sKeep();sClose();toast("Session discarded");return}
+  else if(a==="discard"){if(!confirm("Discard this session? Nothing will be saved."))return;lvEnd("discarded");S=null;sKeep();sClose();toast("Session discarded");return}
   else if(a==="save"){sSave();return}
   sKeep();sRender()}
 document.addEventListener("click",e=>{if(e.target.closest("[data-start]"))startSession()});
-window.TrainingApp={get demo(){return store.demo},
+window.TrainingApp={get demo(){return store.demo},live:lvIn,
   // Demo mode on the Watch: its data, and the sessions it saves (only kept while demo mode is on).
   demoWatch:()=>{if(!store.demo)return null;const v=store.current;return{sheet:{sessions:v.sessions||[],planned:v.planned||[],swimPlan:v.swimPlan||null,settings:v.settings||null},weights:TrainingApp.widget(true)}},
   demoAdd:d=>{if(store.demo&&d&&typeof d==="object"&&(d.type==="weights"||d.type==="swim"))store.db.collection("sessions").add(d)},

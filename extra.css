@@ -243,3 +243,4 @@ body.noscroll{overflow:hidden}
 
 html{touch-action:manipulation}
 @media (max-width:560px){.sfoot button:first-child{border-bottom-left-radius:40px}.sfoot button:last-child{border-bottom-right-radius:40px}}
+.sdots{display:inline-flex;gap:6px;margin-left:10px;vertical-align:middle}.sdots i{width:12px;height:12px;border-radius:50%;background:color-mix(in srgb,var(--ink) 16%,transparent);box-sizing:border-box}.sdots i.on{background:var(--rope)}.sdots i.cur{border:2px solid var(--rope)}
