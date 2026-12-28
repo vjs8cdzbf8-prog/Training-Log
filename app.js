@@ -375,10 +375,15 @@ const nSets=k=>{const x=exOf(k),m=String(x&&x[4]||"").match(/^\s*(\d+)\s*[x×X]/
 let lvApply=false,lvT=null;
 const lvH=()=>{try{return window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.native}catch(e){return null}};
 const LVS=["ex","rate","skip","end"];
+// "Felt Row most in: …" for the muscles tapped on the figure; "" when none.
+const feltTxt=e=>{const x=exOf(e.k),mt=x&&Muscles.markText(e.marks);if(!mt)return"";const exp=Muscles.label(x[8]);return`Felt ${x[1]} most in: ${mt}${exp?` (meant for ${exp.split(" · ")[0].toLowerCase()})`:""}`};
+// Notes, muscles and skip details exist only on the iPhone: they go to the watch, which saves them when you finish there.
 const lvOut=end=>({start:S.start,t:S.t,by:"phone",end:end||null,i:S.i,step:LVS.includes(S.step)?S.step:(LVS.includes(S.prev)?S.prev:"ex"),
-  ex:S.ex.map(e=>{const v=num(e.v);return{k:e.k,v:e.v!==""&&v!=null?v:null,s:e.s||0,r:e.r||0,skip:!!e.skip,why:e.why||null}}),mood:S.end.mood||0,feel:S.end.feel||"ok"});
+  ex:S.ex.map(e=>{const v=num(e.v);return{k:e.k,v:e.v!==""&&v!=null?v:null,s:e.s||0,r:e.r||0,skip:!!e.skip,why:e.why||null,whyText:String(e.whyText||"").trim()||null,felt:feltTxt(e)||null}}),mood:S.end.mood||0,feel:S.end.feel||"ok",notes:String(S.end.notes||"").trim()||null});
 const lvSend=end=>{const h=lvH();if(!h||!S)return;S.t=Date.now();try{localStorage.setItem(SK,JSON.stringify(S))}catch(e){}try{h.postMessage("live:"+JSON.stringify(lvOut(end)))}catch(e){}};
 const lvSoon=()=>{if(lvApply||!lvH())return;clearTimeout(lvT);lvT=setTimeout(()=>lvSend(),250)};
+// Native iPhone app: the screen stays on while the workout is open.
+const awake=on=>{const h=lvH();if(h)try{h.postMessage("awake:"+(on?"on":"off"))}catch(e){}};
 const lvEnd=end=>{clearTimeout(lvT);lvSend(end)};
 function lvIn(o){if(!o||typeof o!=="object"||!Array.isArray(o.ex)||typeof o.start!=="number"||typeof o.t!=="number")return;
   if(o.end){if(S&&S.start===o.start){clearTimeout(lvT);S=null;sKeep();sClose();toast(o.end==="saved"?"Session saved on your Watch":"Session discarded on your Watch")}return}
@@ -410,9 +415,9 @@ const clock=()=>{const t=Math.max(0,Math.floor((Date.now()-S.start)/1000));retur
 function startSession(){
   if(!S){if(!active().length){toast("Connect your sheet first, under Settings");return}
     const n=nextWeights();S={start:Date.now(),i:0,step:"ex",ex:n.ex.map(e=>({k:e.k,v:isT(e.k)&&!bwOk(e.k,e.kg)?"":e.kg,marks:[]})),end:{}}}
-  const o=sEl();o.hidden=false;document.body.classList.add("noscroll");sKeep();sRender();
+  const o=sEl();o.hidden=false;document.body.classList.add("noscroll");awake(true);sKeep();sRender();
   clearInterval(sTick);sTick=setInterval(()=>{const c=$("sTime");if(c&&S)c.textContent=clock()},1000)}
-function sClose(){const o=$("sess");if(o){o.hidden=true;o.innerHTML=""}document.body.classList.remove("noscroll");clearInterval(sTick);renderNext()}
+function sClose(){awake(false);const o=$("sess");if(o){o.hidden=true;o.innerHTML=""}document.body.classList.remove("noscroll");clearInterval(sTick);renderNext()}
 function sHead(label,pct){return`<div class="sh"><span>${esc(label)}</span><span class="stime" id="sTime" aria-label="Time since start">${clock()}</span><button type="button" class="sx" data-s="menu" aria-label="Pause or stop the session">✕</button></div><div class="sseg" aria-hidden="true">${S.ex.map((e,i)=>`<i class="${e.skip?"sk":e.r?"dn":""}${S.step!=="end"&&i===S.i?" cur":""}"></i>`).join("")}</div>`}
 function sRender(){
   const o=sEl();if(!S)return sClose();
@@ -448,7 +453,7 @@ function sEnd(o){
   ${sAuto().length?`<p class="mute sauto"><b>Added to your notes:</b> ${esc(sAuto().join(". "))}</p>`:""}
   </div><div class="sfoot"><button type="button" data-s="prevend">Back</button><button type="button" class="pri" data-s="save">Save session</button></div>`}
 function sAuto(){const out=[];
-  S.ex.forEach(e=>{const x=exOf(e.k);if(!x)return;const mt=Muscles.markText(e.marks);if(!e.skip&&mt){const exp=Muscles.label(x[8]);out.push(`Felt ${x[1]} most in: ${mt}${exp?` (meant for ${exp.split(" · ")[0].toLowerCase()})`:""}`)}});
+  S.ex.forEach(e=>{const t=!e.skip&&feltTxt(e);if(t)out.push(t)});
   S.ex.filter(e=>e.skip).forEach(e=>{const x=exOf(e.k);out.push(`Skipped ${x?x[1]:e.k}${e.why||e.whyText?": "+[e.why,e.whyText].filter(Boolean).join(", ").toLowerCase():""}`)});
   return out}
 async function sSave(){
